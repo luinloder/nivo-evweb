@@ -2,8 +2,8 @@
 
 Llegan por Telegram como foto, imagen o PDF. El robot:
 1. los pasa a PDF (así se suben a EvWeb);
-2. lee el texto: con el OCR de Windows (`ocr.ps1`, sin instalar nada) o la capa de texto
-   del PDF;
+2. lee el texto: con el OCR del sistema, sin instalar nada (Windows: `ocr.ps1`; macOS: el Vision de Apple,
+   `ocr_mac.js`), o la capa de texto del PDF;
 3. reconoce qué es («SISTEMA DE SALUD OSEP - SISAO» o «PROTOCOLO QUIRÚRGICO») y, del SISAO,
    el número de autorización (el «N° 0000007…» de arriba a la izquierda);
 4. busca de qué caso es, cruzando DNI, afiliado, nombre y fecha con los casos que tiene.
@@ -15,6 +15,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -23,6 +24,16 @@ import pymupdf as fitz
 from . import pdf as nivo
 
 PS1 = Path(__file__).with_name('ocr.ps1')
+JXA = Path(__file__).with_name('ocr_mac.js')  # macOS: Vision por JavaScript for Automation (osascript)
+
+
+def orden_ocr(ruta: Path) -> list[str] | None:
+    """El comando de OCR del sistema; None si no hay (ni Windows ni macOS)."""
+    if sys.platform == 'darwin':
+        return ['osascript', '-l', 'JavaScript', str(JXA), str(ruta)]
+    if sys.platform == 'win32':
+        return ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(PS1), str(ruta)]
+    return None
 TIPOS = {'quirurgico': 'Protocolo quirúrgico', 'sisao': 'SISAO'}
 
 
@@ -44,13 +55,15 @@ def a_pdf(datos: bytes) -> bytes:
 
 
 def ocr_imagen(datos: bytes) -> str:
-    """Texto de una imagen con el OCR de Windows. Lanza SinTexto si no se puede."""
+    """Texto de una imagen con el OCR del sistema. Lanza SinTexto si no se puede."""
     with tempfile.TemporaryDirectory() as tmp:
         ruta = Path(tmp) / ('foto.png' if datos[:4] == b'\x89PNG' else 'foto.jpg')
         ruta.write_bytes(datos)
+        orden = orden_ocr(ruta)
+        if not orden:
+            raise SinTexto('no hay OCR en este sistema')
         try:
-            r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(PS1), str(ruta)],
-                               capture_output=True, timeout=120)
+            r = subprocess.run(orden, capture_output=True, timeout=120)
         except Exception as ex:
             raise SinTexto(type(ex).__name__) from None
     texto = r.stdout.decode('utf-8', 'replace')

@@ -24,8 +24,8 @@ antes de empezar.
      Si lo pega igual, decile que lo revoque en @BotFather (`/revoke`) y genere otro.
    - No leas el almacén de credenciales.
 2. **Los datos de pacientes no se tocan.**
-   - No abras, no copies ni resumas nada de la carpeta de datos (`%LOCALAPPDATA%\NivoEvweb`): ni `estado.json`, ni
-     `pdfs/`, ni los PDF de Descargas.
+   - No abras, no copies ni resumas nada de la carpeta de datos (`%LOCALAPPDATA%\NivoEvweb` en Windows,
+     `~/Library/Application Support/NivoEvweb` en Mac): ni `estado.json`, ni `pdfs/`, ni los PDF de Descargas.
    - Para diagnosticar alcanza con `verificar.py --json` y, si hace falta, las últimas 30 líneas de `robot.log`, que
      lleva iniciales y no DNI.
    - No mandes nada a internet.
@@ -33,7 +33,7 @@ antes de empezar.
    intervención» ni «Aplicar cambios», ni nada que envíe a la asociación.
 4. **No cambies código ni pruebas** en la parte A. Si una prueba falla o un script tira error, mostrale el error
    textual a la persona y frená.
-5. **Pedí permiso antes de descargar.** `instalar.ps1` baja `uv` de astral.sh si no está, y las librerías: avisale a
+5. **Pedí permiso antes de descargar.** El instalador baja `uv` de astral.sh si no está, y las librerías: avisale a
    la persona antes de correrlo por primera vez.
 6. **Lo único que podés editar es `config.json`** de la carpeta de datos, y sólo las claves `carpetas` y
    `nombre_en_telegram`, cuando la persona te lo pida.
@@ -41,12 +41,12 @@ antes de empezar.
 ### Procedimiento
 
 1. **Chequear lo básico:**
-   - es Windows 10 u 11 (Mac todavía no está soportado: decilo y frená);
+   - es Windows 10 u 11, o macOS 12 o más nuevo. En Mac avisale a la persona que es de las primeras instalaciones;
    - Chrome está instalado;
-   - estás en la carpeta del repositorio (existe `instalar.ps1`);
-   - la carpeta no está dentro de OneDrive ni de Drive.
-2. **Correr el instalador:** `powershell -ExecutionPolicy Bypass -File instalar.ps1`. La primera vez tarda de 1 a
-   3 minutos.
+   - estás en la carpeta del repositorio (existe `instalar.ps1` o `instalar.command`);
+   - la carpeta no está dentro de OneDrive, Drive ni iCloud.
+2. **Correr el instalador.** En Windows, `powershell -ExecutionPolicy Bypass -File instalar.ps1`; en Mac,
+   `bash instalar.command`. La primera vez tarda de 1 a 3 minutos.
 3. **Repetir hasta que no falte nada.** Correr `uv run python verificar.py --json` y mirar el primer paso con
    `"ok": false` y `"obligatorio": true`. Según su `clave`:
 
@@ -56,11 +56,11 @@ antes de empezar.
    | `datos` | Revisar permisos de la carpeta que dice `detalle` |
    | `carpetas` | Preguntar dónde guarda NIVO los PDF y corregir `carpetas` en `config.json` |
    | `bot` | Guiar el alta en @BotFather (`/newbot`, nombre, usuario terminado en `bot`). Cuando la persona diga que copió el token, correr `uv run python configurar.py` y dejar que conteste ella las preguntas (s/n) |
-   | `robot` | `Start-ScheduledTask -TaskName "Robot NIVO EvWeb"`, esperar 10 s y verificar. Si sigue, correr `iniciar.ps1` en una consola visible para ver el error (cortar con Ctrl+C) |
+   | `robot` | `uv run python -m nivoevweb.arranque reiniciar`, esperar 10 s y verificar. Si sigue, parar el arranque (`… arranque quitar`) y correr `iniciar.ps1` / `iniciar.command` en una consola visible para ver el error (cortar con Ctrl+C) y volver a instalar el arranque (`… arranque instalar`) |
    | `vinculo` | Decirle a la persona exactamente el mensaje de `hacer` (`/start NNNNNN`) para que se lo mande a su bot en Telegram |
    | `extension` | Guiar: `chrome://extensions` → «Modo de desarrollador» → «Cargar descomprimida» → la carpeta que dice `hacer` |
 
-   El paso `arranque` no es obligatorio. Si falta, correr `instalar_inicio.ps1`.
+   El paso `arranque` no es obligatorio. Si falta, correr `uv run python -m nivoevweb.arranque instalar`.
 4. **Primera vez en EvWeb.** Cuando `verificar.py` termine en «Todo listo», pedirle a la persona que entre a EvWeb y
    abra una vez «Cargar intervención». Explicarle los botones NIVO y 💸 Débitos y cómo se usa (INSTALAR.md, «Cómo
    se usa»).
@@ -77,6 +77,8 @@ antes de empezar.
 - Las reglas 1 a 3 de la parte A valen igual.
 - Pruebas: `uv run python -m unittest discover -s tests`. Tienen que pasar todas antes de un commit. Las pruebas
   usan datos inventados; no agregues datos reales de pacientes ni de colegas.
-- Después de tocar la extensión: `uv run python instalar_extension.py` y ↻ en Chrome. Si tocaste el robot,
-  reiniciarlo.
+- Después de tocar la extensión: `uv run python instalar_extension.py` y ↻ en Chrome. Si tocaste el robot:
+  `uv run python -m nivoevweb.arranque reiniciar`.
+- Cada push corre las pruebas en Mac y en Windows, y la instalación completa en una Mac limpia
+  (`.github/workflows/pruebas.yml`).
 - EvWeb sólo se explora leyendo. Nunca se prueba enviando ni guardando una intervención real.

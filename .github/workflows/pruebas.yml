@@ -1,0 +1,53 @@
+# Las pruebas en Mac y en Windows en cada cambio, y la instalación completa en una Mac limpia.
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: Pruebas
+        run: uv run python -m unittest discover -s tests -v
+
+  instalacion-mac:
+    # instalar.command de punta a punta en una Mac limpia: uv, extensión, LaunchAgent y robot andando.
+    # Sin Telegram (no hay token): la verificación tiene que dar el robot y el arranque en verde.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintaxis de los scripts
+        run: for f in *.command; do bash -n "$f"; done
+      - name: Instalar
+        run: bash instalar.command --sin-pruebas
+      - name: El robot arrancó solo y responde
+        run: |
+          sleep 10
+          uv run python verificar.py --json > verificacion.json || true
+          uv run python - <<'EOF'
+          import json
+          v = {p['clave']: p for p in json.load(open('verificacion.json', encoding='utf-8'))['pasos']}
+          for clave in ('entorno', 'datos', 'robot', 'arranque'):
+              print(clave, v[clave]['ok'], v[clave]['detalle'])
+          assert v['entorno']['ok'] and v['datos']['ok'], 'entorno o datos'
+          assert v['arranque']['ok'], 'no quedó el LaunchAgent'
+          assert v['robot']['ok'], 'el robot no responde'
+          assert not v['bot']['ok'], 'sin token, el bot tiene que faltar'
+          EOF
+      - name: Registro del robot
+        if: always()
+        run: tail -n 40 "$HOME/Library/Application Support/NivoEvweb/robot.log" "$HOME/Library/Application Support/NivoEvweb/robot.salida.log" || true
+      - name: Desinstalar
+        if: always()
+        run: bash quitar_inicio.command

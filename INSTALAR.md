@@ -13,20 +13,20 @@ siguiendo AGENTS.md»*. Te va a guiar por estos mismos pasos. Los secretos (el t
 
 ## Lo que necesitás
 
-- Windows 10 u 11. Mac todavía no.
+- Windows 10 u 11, o una Mac con macOS 12 o más nuevo. En Mac lo prueban las pruebas automáticas, pero ⚠️ todavía
+  no lo usó nadie de verdad.
 - Google Chrome.
 - Tu usuario de EvWeb (ama.evweb.com.ar).
 - Telegram en el celular. Telegram Desktop en la PC ayuda para copiar el token.
-- Esta carpeta en tu PC: por ejemplo `C:\Users\<vos>\NivoEvweb`, clonada con `git` o descomprimida del zip que te
-  pasaron. No la pongas dentro de OneDrive ni de Drive.
+- Esta carpeta en tu computadora, clonada con `git` o descomprimida del zip que te pasaron: por ejemplo
+  `C:\Users\<vos>\NivoEvweb` en Windows o `~/NivoEvweb` en Mac. No la pongas dentro de OneDrive, Drive ni iCloud.
 
 ## Paso a paso (una sola vez)
 
-1. **Instalar.** En la carpeta, abrí PowerShell (clic derecho → «Abrir en Terminal») y corré:
-
-   ```
-   powershell -ExecutionPolicy Bypass -File instalar.ps1
-   ```
+1. **Instalar.**
+   - **Windows:** en la carpeta, abrí PowerShell (clic derecho → «Abrir en Terminal») y corré
+     `powershell -ExecutionPolicy Bypass -File instalar.ps1`.
+   - **Mac:** abrí la Terminal, entrá a la carpeta (`cd ~/NivoEvweb`) y corré `bash instalar.command`.
 
    - Instala `uv`, que trae Python y las librerías sólo para este programa: no toca otras cosas de tu PC.
    - Corre las pruebas, prepara la extensión y deja el robot arrancando solo al iniciar sesión.
@@ -42,12 +42,14 @@ siguiendo AGENTS.md»*. Te va a guiar por estos mismos pasos. Los secretos (el t
    ```
 
    Toma el token del portapapeles (no lo pegues en ningún lado), lo prueba y lo guarda en el almacén de
-   credenciales de Windows.
+   credenciales del sistema: el Administrador de credenciales en Windows, el Llavero en Mac.
 3. **Vincular el bot a tu chat.** Corré `uv run python verificar.py`. Te da un código: mandale al bot exactamente
    `/start 123456`, con tu número. El bot contesta «¡Listo! Quedé vinculado».
 4. **Cargar la extensión en Chrome.**
    - Abrí `chrome://extensions` y prendé «Modo de desarrollador», arriba a la derecha.
-   - Tocá «Cargar descomprimida» y elegí la carpeta que te dice `verificar.py`: `%LOCALAPPDATA%\NivoEvweb\extension`.
+   - Tocá «Cargar descomprimida» y elegí la carpeta que te dice `verificar.py`: `%LOCALAPPDATA%\NivoEvweb\extension`
+     en Windows, `~/Library/Application Support/NivoEvweb/extension` en Mac. En Mac, la carpeta Library está oculta:
+     en el diálogo, apretá Cmd+Shift+G y pegá la ruta.
 5. **Primera vez en EvWeb.**
    - Entrá a EvWeb y abrí una vez «Cargar intervención»: la extensión aprende tu usuario.
    - Desde ahí, en cualquier pantalla de EvWeb ves los botones **NIVO** y **💸 Débitos**.
@@ -68,28 +70,29 @@ siguiendo AGENTS.md»*. Te va a guiar por estos mismos pasos. Los secretos (el t
 
 ## Ajustes
 
-Están en `config.json`, dentro de la carpeta de datos (`%LOCALAPPDATA%\NivoEvweb`). Después de cambiar algo,
-reiniciá el robot (paso 1 de nuevo, o `Stop-ScheduledTask` / `Start-ScheduledTask "Robot NIVO EvWeb"`).
+Están en `config.json`, dentro de la carpeta de datos: `%LOCALAPPDATA%\NivoEvweb` en Windows,
+`~/Library/Application Support/NivoEvweb` en Mac. Después de cambiar algo, reiniciá el robot:
+`uv run python -m nivoevweb.arranque reiniciar`.
 
 - `"nombre_en_telegram": true` muestra el nombre del paciente en Telegram, en vez de las iniciales.
 - `"carpetas"`: dónde mirar los PDF de NIVO. Por defecto, Descargas.
 
 ## Actualizar
 
-En la carpeta: `git pull`, y de nuevo `powershell -ExecutionPolicy Bypass -File instalar.ps1`. Después, en
-`chrome://extensions`, tocá ↻ en «NIVO → EvWeb» y recargá EvWeb.
+En la carpeta: `git pull`, y de nuevo el instalador del paso 1. Después, en `chrome://extensions`, tocá ↻ en
+«NIVO → EvWeb» y recargá EvWeb.
 
 ## Desinstalar
 
-1. `powershell -ExecutionPolicy Bypass -File quitar_inicio.ps1` para el robot y saca el arranque automático.
+1. Parar el robot y sacar el arranque automático: `uv run python -m nivoevweb.arranque quitar`.
 2. `uv run python configurar.py --borrar` saca el token y las claves del almacén de credenciales.
-3. Quitá la extensión en `chrome://extensions` y borrá `%LOCALAPPDATA%\NivoEvweb`, que es donde están tus datos.
+3. Quitá la extensión en `chrome://extensions` y borrá la carpeta de datos (ver «Ajustes»).
 
 ## Si algo falla
 
 - `uv run python verificar.py` dice qué paso falla y qué hacer.
-- Para ver al robot trabajando con su consola: `powershell -ExecutionPolicy Bypass -File iniciar.ps1`. Se corta con
-  Ctrl+C.
-- El registro está en `%LOCALAPPDATA%\NivoEvweb\robot.log`. Lleva iniciales, no DNI ni nombres.
+- Para ver al robot trabajando con su consola: `powershell -ExecutionPolicy Bypass -File iniciar.ps1` en Windows,
+  `bash iniciar.command` en Mac. Se corta con Ctrl+C. Antes pará el arranque automático, para que no haya dos.
+- El registro es `robot.log`, en la carpeta de datos. Lleva iniciales, no DNI ni nombres.
 - Si te escribe alguien por el soporte, mandale la salida de `verificar.py`. **Nunca** el token ni archivos de la
   carpeta de datos.

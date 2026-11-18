@@ -16,9 +16,12 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nivoevweb import arranque as arr  # noqa: E402
 from nivoevweb import config  # noqa: E402
 
-TAREA = 'Robot NIVO EvWeb'
+ES_MAC = sys.platform == 'darwin'
+INSTALADOR = 'instalar.command' if ES_MAC else 'instalar.ps1'
+INICIAR = 'iniciar.command' if ES_MAC else 'iniciar.ps1'
 REPO = Path(__file__).resolve().parent
 
 
@@ -34,7 +37,7 @@ def entorno():
         return paso('entorno', 'Python y librerías', True,
                     f'Python {sys.version.split()[0]} · PyMuPDF {pymupdf.VersionBind}')
     except ImportError as e:
-        return paso('entorno', 'Python y librerías', False, str(e), 'Correr el instalador (instalar.ps1).')
+        return paso('entorno', 'Python y librerías', False, str(e), f'Correr el instalador ({INSTALADOR}).')
 
 
 def datos():
@@ -82,7 +85,7 @@ def vinculo(robot_ok: bool, hay_bot: bool):
         return paso('vinculo', 'Telegram vinculado a tu chat', False, 'El bot espera el código de vinculación.',
                     f'En Telegram, abrir el bot y mandarle exactamente: /start {codigo}')
     return paso('vinculo', 'Telegram vinculado a tu chat', False, 'El robot todavía no generó el código.',
-                'Arrancar el robot (el arranque automático o iniciar.ps1) y volver a verificar.' if not robot_ok else
+                f'Arrancar el robot (el arranque automático o {INICIAR}) y volver a verificar.' if not robot_ok else
                 'Volver a verificar en unos segundos.')
 
 
@@ -99,19 +102,14 @@ def robot():
         return paso('robot', 'Robot andando (puente para la extensión)', True, f"versión {v.get('version', '¿?')}")
     except Exception as e:  # noqa: BLE001 — cualquier falla es «no anda»
         return paso('robot', 'Robot andando (puente para la extensión)', False, f'No responde ({type(e).__name__}).',
-                    'Arrancar el robot: el arranque automático (instalar.ps1) o, para ver qué pasa, iniciar.ps1.')
+                    f'Arrancar el robot: el arranque automático ({INSTALADOR}) o, para ver qué pasa, {INICIAR}.')
 
 
 def arranque():
-    if os.name == 'nt':
-        r = subprocess.run(['schtasks', '/Query', '/TN', TAREA], capture_output=True, text=True)
-        ok = r.returncode == 0
-        return paso('arranque', 'Arranque automático al iniciar sesión', ok,
-                    f'Tarea «{TAREA}» del Programador de tareas' if ok else 'No está la tarea.',
-                    '' if ok else 'Correr instalar.ps1 (o instalar_inicio.ps1).', obligatorio=False)
-    plist = Path.home() / 'Library' / 'LaunchAgents' / 'ar.ama.nivoevweb.plist'
-    return paso('arranque', 'Arranque automático al iniciar sesión', plist.exists(), str(plist),
-                '' if plist.exists() else 'Todavía no hay instalador para Mac.', obligatorio=False)
+    ok = arr.instalado()
+    donde = f'Tarea «{arr.TAREA}» del Programador de tareas' if os.name == 'nt' else f'LaunchAgent «{arr.ETIQUETA}»'
+    return paso('arranque', 'Arranque automático al iniciar sesión', ok, donde if ok else 'No está instalado.',
+                '' if ok else 'Correr: uv run python -m nivoevweb.arranque instalar', obligatorio=False)
 
 
 def perfiles_de_chrome():

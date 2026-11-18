@@ -131,14 +131,13 @@ def configurar_mail(cfg):
 
 
 def reiniciar_robot():
-    """Si el robot corre como tarea de Windows, lo reinicia para que tome la configuración nueva."""
-    orden = ("if (Get-ScheduledTask -TaskName 'Robot NIVO EvWeb' -ErrorAction SilentlyContinue) {"
-             " Stop-ScheduledTask -TaskName 'Robot NIVO EvWeb'; Start-Sleep 2;"
-             " Start-ScheduledTask -TaskName 'Robot NIVO EvWeb'; 'reiniciado' }")
+    """Si el robot corre con el arranque automático, lo reinicia para que tome la configuración nueva."""
+    from nivoevweb import arranque
     try:
-        r = subprocess.run(['powershell', '-NoProfile', '-Command', orden], capture_output=True, text=True, timeout=60)
-        if 'reiniciado' in (r.stdout or ''):
+        if arranque.reiniciar():
             print('Robot reiniciado con la configuración nueva.')
+        else:
+            print('No hay arranque automático: arrancá el robot a mano (iniciar.ps1 o iniciar.command).')
     except Exception:
         print('Reiniciá el robot para que tome la configuración nueva (ver INSTALAR.md).')
 
