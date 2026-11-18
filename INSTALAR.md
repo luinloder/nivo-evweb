@@ -67,6 +67,12 @@ siguiendo AGENTS.md»*. Te va a guiar por estos mismos pasos. Los secretos (el t
   - Si el caso trae preanestésico, agrega la EV (evaluación anestesiológica).
   - Las prácticas que cargás a mano las aprende para la próxima.
 - **El botón 💸 Débitos** te muestra cada débito de la cirugía al cobro.
+- **La documentación faltante:**
+  - **Por Telegram:** los lunes te llega el listado de los casos a los que les falta documentación (protocolo
+    quirúrgico; en OSEP, SISAO y autorización), para abrir en Excel. Cuando quieras, pedilo con `/faltantes`.
+  - **En el panel NIVO de EvWeb:** el botón «⬇ Documentación faltante» baja el mismo listado.
+  - En Telegram el listado lleva las iniciales, salvo que tengas prendido el nombre. En el panel, que queda en tu
+    PC, lleva el nombre. Nunca lleva DNI ni afiliado.
 
 ## Ajustes
 

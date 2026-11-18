@@ -35,7 +35,7 @@ class _Servidor(ThreadingHTTPServer):
         self.server_name, self.server_port = '127.0.0.1', self.server_address[1]
 
 from . import debitos as deb
-from . import tarjeta
+from . import faltantes, tarjeta
 from .casos import CODIGO_EV, TIPOS_EQUIVALENCIA, Almacen, corto
 
 log = logging.getLogger('nivoevweb.puente')
@@ -256,6 +256,11 @@ class Puente:
             if metodo == 'POST' and len(partes) == 3 and partes[0] == 'debitos' and partes[2] == 'estado':
                 self.alm.marcar_debito(partes[1], (cuerpo or {}).get('estado'))
                 return 200, {'ok': True}
+            if metodo == 'GET' and partes == ['faltantes']:
+                # el panel de EvWeb es local: el listado va con el nombre completo
+                filas = faltantes.filas(self.alm, con_nombre=True)
+                return 200, {'nombre': faltantes.nombre_archivo(), 'cantidad': len(filas),
+                             'csv': faltantes.csv_de(filas).decode('utf-8')}
             if metodo == 'GET' and partes == ['tablero']:
                 return 200, tablero(self.alm)
             if metodo == 'GET' and partes == ['casos']:

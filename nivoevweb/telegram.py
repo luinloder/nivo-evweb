@@ -43,6 +43,21 @@ class Bot:
         except requests.RequestException as ex:
             self._renovar()
             raise ErrorTelegram(f'{metodo}: sin conexión ({_motivo(ex)})') from None
+        return self._resultado(metodo, r)
+
+    def enviar_documento(self, chat_id: int, nombre: str, datos: bytes, texto: str = '',
+                         tipo: str = 'text/csv') -> dict:
+        """Un archivo, con su leyenda. sendDocument no acepta el contenido en JSON: va como formulario."""
+        try:
+            r = self.s.post(self.base + 'sendDocument', timeout=60,
+                            data={'chat_id': chat_id, 'caption': texto[:1000], 'parse_mode': 'HTML'},
+                            files={'document': (nombre, datos, tipo)})
+        except requests.RequestException as ex:
+            self._renovar()
+            raise ErrorTelegram(f'sendDocument: sin conexión ({_motivo(ex)})') from None
+        return self._resultado('sendDocument', r)
+
+    def _resultado(self, metodo: str, r):
         try:
             datos = r.json()
         except ValueError:

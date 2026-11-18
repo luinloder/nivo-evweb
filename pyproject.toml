@@ -1,6 +1,6 @@
 [project]
 name = "nivo-evweb"
-version = "0.5.3"
+version = "0.5.4"
 description = "Robot NIVO -> EvWeb (AMA): carga de protocolos de anestesia y seguimiento de debitos"
 readme = "LEEME.md"
 requires-python = ">=3.12"

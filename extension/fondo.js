@@ -44,6 +44,7 @@ const PEDIDOS = {
   buscar: (m) => robot('/buscar', 'POST', m.datos || {}),
   listado: (m) => robot('/evweb/listado', 'POST', m.datos || {}),
   tablero: () => robot('/tablero'),
+  faltantes: () => robot('/faltantes'),
   debitosLista: (m) => robot('/evweb/debitos', 'POST', m.datos || {}),
   debitoDetalle: (m) => robot('/evweb/debitos/detalle', 'POST', m.datos || {}),
   refacturadas: (m) => robot('/evweb/refacturadas', 'POST', m.datos || {}),

@@ -164,6 +164,13 @@ class Puente_(unittest.TestCase):
             p.parar()
             self.p, self.puerto = viejo, puerto_viejo
 
+    def test_el_listado_de_faltantes_para_el_panel(self):
+        s, r, _ = self.pedir('/faltantes')
+        self.assertEqual((s, r['cantidad']), (200, 1))
+        self.assertTrue(r['nombre'].endswith('.csv'))
+        self.assertIn('Juana', r['csv'])  # el panel es local: va el nombre completo
+        self.assertNotIn('30111222', r['csv'])  # pero nunca el DNI
+
     def test_con_preanestesico_va_la_ev(self):
         _, d, _ = self.pedir(f'/casos/{self.id}')
         self.assertEqual((d['preanestesico'], d['ev']), (True, 'EV'))

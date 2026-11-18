@@ -13,6 +13,11 @@ Diseño y contexto: `Barad-dur/40 - Educación Médica/AMA Mendoza/Facturación 
 > Desarrollo: `uv sync` y después `uv run python -m unittest discover -s tests`. PyMuPDF queda en la rama 1.x: la 2.x
 > obliga a instalar `onnxruntime` y otros paquetes que el robot no usa.
 
+> **Documentación faltante (0.5.4):** `nivoevweb/faltantes.py` arma el listado de los casos no enviados a los que les
+> falta algo (reglas de `Almacen.documentacion`), más las cargadas a mano sin enviar. Es un CSV con «;» y BOM para
+> Excel, sin DNI ni afiliado. Llega por Telegram los lunes desde `hora_recordatorio` (el día lo cambia
+> `dia_reporte_faltantes`, 0 = lunes) y con `/faltantes`. Sale también del botón del panel NIVO (`GET /faltantes`).
+
 ## Ponerlo en marcha (una sola vez)
 
 1. **Crear el bot.** En Telegram, abrí **@BotFather** y mandá `/newbot`. Dale un nombre (por ejemplo, «NIVO EvWeb

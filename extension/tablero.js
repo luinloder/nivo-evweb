@@ -271,7 +271,38 @@
       t.enviadas.length ? h('div', { class: 'acciones' }, verEnviadas) : null,
       enviadas,
       h('div', { class: 'pie' }, h('span', { class: 'tenue' }, leida),
-        botonAccion('Actualizar', 'secundario', mostrar)));
+        h('span', {}, botonBajar(), ' ',
+          botonAccion('Actualizar', 'secundario', mostrar))));
+  }
+
+  // un botón que se puede tocar de nuevo (botonAccion queda apagado: el panel se redibuja después de cada acción)
+  function botonBajar() {
+    const b = h('button', { class: 'secundario', title: 'Los casos a los que les falta documentación, para abrir en Excel' },
+      '⬇ Documentación faltante');
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await bajarFaltantes();
+      } catch (e) {
+        b.after(h('div', { class: 'aviso error' }, e.message));
+      } finally {
+        b.disabled = false;
+      }
+    });
+    return b;
+  }
+
+  // El listado de los casos con documentación faltante, como CSV para Excel (lo arma el robot)
+  async function bajarFaltantes() {
+    const r = await robot('faltantes');
+    if (!r.cantidad) throw new Error('No hay casos con documentación faltante');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = r.nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
 
   traer()

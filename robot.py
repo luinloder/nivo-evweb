@@ -22,7 +22,7 @@ import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from nivoevweb import config, documentos, tarjeta
+from nivoevweb import config, documentos, faltantes, tarjeta
 from nivoevweb import pdf as nivo
 from nivoevweb.casos import CAMPOS_CORREGIBLES, Almacen, corto, sha256
 from nivoevweb.entradas import Carpetas, Casilla
@@ -40,7 +40,9 @@ AYUDA = (
     '• <b>✏️ Corregir</b>: elegís el dato y me lo escribís. <b>🗑 Ignorar</b>: no se factura por AMA.\n'
     '• <b>📤 Ya la envié</b>: cuando la enviaste a la asociación desde EvWeb.\n\n'
     'Todas las mañanas te recuerdo lo que quedó en EvWeb sin enviar y qué le falta.\n\n'
+    'Los lunes te mando el listado de lo que le falta documentación (para abrir en Excel).\n\n'
     '/sinenviar: lo que está en EvWeb sin enviar\n/pendientes: casos sin cargar en EvWeb\n'
+    '/faltantes: el listado de la documentación faltante, para Excel\n'
     '/resumen: cuántos hay en cada estado\n/ayuda: esto'
 )
 
@@ -229,6 +231,8 @@ class Robot:
                 return self.resumen(chat)
             if comando == '/sinenviar':
                 return self.sin_enviar(chat)
+            if comando == '/faltantes':
+                return self.reporte_faltantes(chat)
             return self.bot.enviar(chat, AYUDA)
         if esperando and esperando.get('caso') in self.alm.casos:
             cid, campo = esperando['caso'], esperando['campo']
@@ -554,6 +558,32 @@ class Robot:
             return self.bot.editar(chat, editar, texto, botones)
         self.bot.enviar(chat, texto, botones)
 
+    def reporte_faltantes(self, chat, automatico: bool = False):
+        """El listado de la documentación faltante: una línea de resumen y el CSV para Excel. El automático (los
+        lunes) no se manda si no hay nada."""
+        filas = faltantes.filas(self.alm, con_nombre=tarjeta.NOMBRE_EN_TELEGRAM)
+        if not filas:
+            if not automatico:
+                self.bot.enviar(chat, faltantes.resumen(filas))
+            return
+        self.bot.enviar_documento(chat, faltantes.nombre_archivo(), faltantes.csv_de(filas), faltantes.resumen(filas))
+
+    def reportar_faltantes_si_toca(self):
+        """Una vez por semana, el día configurado («dia_reporte_faltantes», por defecto el lunes: 0) desde la hora del
+        recordatorio. Si la PC estaba apagada ese día, sale al prenderla en la misma semana."""
+        chat = self.tg.get('chat_id')
+        if not (self.bot and chat):
+            return
+        hoy = dt.date.today()
+        semana = '%d-%02d' % hoy.isocalendar()[:2]
+        dia = int(self.cfg.get('dia_reporte_faltantes', 0))
+        if (self.tg.get('reporte_faltantes') == semana or hoy.weekday() < dia
+                or dt.datetime.now().strftime('%H:%M') < self.cfg.get('hora_recordatorio', '08:30')):
+            return
+        self.tg['reporte_faltantes'] = semana
+        self.alm.guardar()
+        self.reporte_faltantes(chat, automatico=True)
+
     def recordar_si_toca(self):
         """Una vez por día, desde la hora configurada (o al prender la PC, si estaba apagada)."""
         chat = self.tg.get('chat_id')
@@ -604,6 +634,7 @@ class Robot:
                 with self.cerrojo:
                     self.revisar_entradas(ahora, ultimo)
                     self.recordar_si_toca()
+                    self.reportar_faltantes_si_toca()
                     if ahora - ultima_limpieza > 6 * 3600:
                         ultima_limpieza = ahora
                         self.alm.borrar_pdfs_viejos(self.cfg['dias_de_pdf'])
