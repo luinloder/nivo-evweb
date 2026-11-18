@@ -665,8 +665,9 @@ def main():
 
 
 def avisar_si_tarda(que: str, desde: float):
-    """El almacén de credenciales debería contestar en el acto. En las Mac de las pruebas de GitHub cada consulta al
-    Llavero tardó unos 15 s (18/11/2026): si pasa en una PC de verdad, queda en el registro."""
+    """El almacén de credenciales debería contestar en el acto: si tarda, queda en el registro. (El 18/11/2026 se
+    sospechó del Llavero por un arranque de 35 s en las Mac de GitHub; no era: era el getfqdn del puente, ver
+    puente._Servidor. Este aviso quedó como control.)"""
     s = time.monotonic() - desde
     if s > 3:
         log.warning('el almacén de credenciales tardó %.0f s en dar %s', s, que)
