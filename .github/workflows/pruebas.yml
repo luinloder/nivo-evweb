@@ -37,8 +37,14 @@ jobs:
         run: bash instalar.command --sin-pruebas
       - name: El robot arrancó solo y responde
         run: |
-          sleep 10
-          uv run python verificar.py --json > verificacion.json || true
+          # en estas Mac el Llavero tarda (~15 s por consulta): se espera hasta 90 s a que abra el puente
+          for i in $(seq 1 18); do
+            uv run python verificar.py --json > verificacion.json || true
+            if grep -q '"clave": "robot"' verificacion.json && python3 -c "import json,sys; v={p['clave']:p for p in json.load(open('verificacion.json'))['pasos']}; sys.exit(0 if v['robot']['ok'] else 1)"; then
+              echo "el robot respondió a los $((i * 5)) s"; break
+            fi
+            sleep 5
+          done
           uv run python - <<'EOF'
           import json
           v = {p['clave']: p for p in json.load(open('verificacion.json', encoding='utf-8'))['pasos']}

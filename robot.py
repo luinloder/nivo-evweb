@@ -71,7 +71,9 @@ class Robot:
                                        dt.date.fromtimestamp(cfg_e['desde']))
             else:
                 log.warning('Hay casilla configurada pero falta la contraseña: correr configurar.py')
+        t0 = time.monotonic()
         token = None if sin_telegram else config.secreto('telegram_token')
+        avisar_si_tarda('el token', t0)
         self.bot = Bot(token) if token else None
         self.tg = self.alm.e['telegram']
         tarjeta.NOMBRE_EN_TELEGRAM = bool(self.cfg.get('nombre_en_telegram'))
@@ -574,7 +576,10 @@ class Robot:
         with self.cerrojo:
             if (n := self.alm.limpiar_sueltos_vacios()):
                 log.info('limpieza: %s documentos sin datos (no eran de NIVO) quitados', n)
-        Puente(self.alm, self.cerrojo, config.clave_puente(), int(self.cfg['puerto_puente']),
+        t0 = time.monotonic()
+        clave = config.clave_puente()
+        avisar_si_tarda('la clave del puente', t0)
+        Puente(self.alm, self.cerrojo, clave, int(self.cfg['puerto_puente']),
                al_cargar=self.al_cargar, al_listado=self.reintentar_adjuntos).arrancar()
         ultimo: dict = {}
         ultima_limpieza = 0.0
@@ -657,6 +662,14 @@ def main():
     except Exception:
         log.exception('el robot se cayó')
         raise
+
+
+def avisar_si_tarda(que: str, desde: float):
+    """El almacén de credenciales debería contestar en el acto. En las Mac de las pruebas de GitHub cada consulta al
+    Llavero tardó unos 15 s (18/11/2026): si pasa en una PC de verdad, queda en el registro."""
+    s = time.monotonic() - desde
+    if s > 3:
+        log.warning('el almacén de credenciales tardó %.0f s en dar %s', s, que)
 
 
 def tomar_cerrojo():
