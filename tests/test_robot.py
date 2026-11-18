@@ -17,7 +17,10 @@ from nivoevweb import pdf as nivo  # noqa: E402
 from nivoevweb import tarjeta  # noqa: E402
 from nivoevweb.casos import Almacen, corto  # noqa: E402
 
-FUENTE = r'C:\Windows\Fonts\arial.ttf'
+# Arial de Windows o de Mac; si no hay, la Helvetica que trae PyMuPDF (alcanza para las tildes y la ñ)
+FUENTE = next((f for f in (r'C:\Windows\Fonts\arial.ttf', '/System/Library/Fonts/Supplemental/Arial.ttf',
+                           '/Library/Fonts/Arial.ttf') if Path(f).exists()), None)
+LETRA = {'fontname': 'arial', 'fontfile': FUENTE} if FUENTE else {'fontname': 'helv'}
 
 
 def pagina(doc, filas):
@@ -27,7 +30,7 @@ def pagina(doc, filas):
     for celdas in filas:
         x = 30
         for c in celdas:
-            p.insert_text((x, y), c, fontsize=9, fontname='arial', fontfile=FUENTE)
+            p.insert_text((x, y), c, fontsize=9, **LETRA)
             x += 190
         y += 14
     return p

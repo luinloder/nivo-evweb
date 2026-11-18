@@ -14,6 +14,7 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -24,6 +25,9 @@ jobs:
   instalacion-mac:
     # instalar.command de punta a punta en una Mac limpia: uv, extensión, LaunchAgent y robot andando.
     # Sin Telegram (no hay token): la verificación tiene que dar el robot y el arranque en verde.
+    # Después de las pruebas: si compiten por una Mac, GitHub cancela la que espera (pasó el 18/11).
+    needs: pruebas
+    timeout-minutes: 20
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

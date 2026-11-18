@@ -13,7 +13,7 @@ from nivoevweb import entradas  # noqa: E402
 from robot import es_de_nivo  # noqa: E402
 from test_robot import pdf_protocolo  # noqa: E402
 
-import fitz  # noqa: E402
+import pymupdf as fitz  # noqa: E402
 
 
 def mail_con_pdf(datos, nombre='reporte.pdf'):

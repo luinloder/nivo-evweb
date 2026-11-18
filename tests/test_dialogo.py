@@ -100,7 +100,7 @@ class Dialogo(unittest.TestCase):
         self.assertEqual(r.alm.casos[cid]['estado'], 'listo')
 
     def test_pdf_que_no_es_de_nivo(self):
-        import fitz
+        import pymupdf as fitz
         d = fitz.open()
         d.new_page().insert_text((50, 50), 'Factura B')
         r, bot = self.r, self.r.bot

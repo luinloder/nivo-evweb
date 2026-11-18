@@ -15,7 +15,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-import fitz  # PyMuPDF
+import pymupdf as fitz  # PyMuPDF
 
 SEP = '  |  '
 HUECO_DE_CELDA = 12  # puntos: más que esto entre dos palabras = otra celda
