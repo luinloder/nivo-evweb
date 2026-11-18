@@ -49,6 +49,22 @@ jobs:
           assert v['robot']['ok'], 'el robot no responde'
           assert not v['bot']['ok'], 'sin token, el bot tiene que faltar'
           EOF
+      - name: Diagnóstico (si el robot no respondió)
+        if: failure()
+        run: |
+          launchctl print "gui/$(id -u)/ar.ama.nivoevweb" | head -30 || true
+          PID=$(pgrep -f 'robot.py' | head -1 || true); echo "pid: $PID"
+          if [ -n "$PID" ]; then
+            sample "$PID" 2 -file /tmp/muestra.txt >/dev/null 2>&1 || true
+            grep -E "Sec[A-Za-z]+|keychain|Keychain|accept|poll|select|recv|connect" /tmp/muestra.txt | sort | uniq -c | sort -rn | head -25 || true
+          fi
+          echo '--- el mismo robot fuera de launchd:'
+          bash quitar_inicio.command || true
+          uv run python robot.py --sin-telegram > /tmp/robot_directo.txt 2>&1 &
+          sleep 15
+          curl -s -o /dev/null -w 'puente fuera de launchd: %{http_code}\n' http://127.0.0.1:8765/estado || true
+          kill %1 || true
+          tail -n 15 /tmp/robot_directo.txt || true
       - name: Registro del robot
         if: always()
         run: tail -n 40 "$HOME/Library/Application Support/NivoEvweb/robot.log" "$HOME/Library/Application Support/NivoEvweb/robot.salida.log" || true
