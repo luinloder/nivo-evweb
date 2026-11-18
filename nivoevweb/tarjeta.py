@@ -19,6 +19,22 @@ NOMBRE_ESTADO = {'nuevo': 'Para cargar en EvWeb', 'listo': 'Para cargar en EvWeb
                  'cargado': 'En EvWeb, sin enviar', 'enviado': 'Enviado a la asociación'}
 
 
+# Lo fija el robot con «nombre_en_telegram» de config.json (por defecto, iniciales).
+NOMBRE_EN_TELEGRAM = False
+
+
+def nombre_tg(v: dict) -> str:
+    """Lo que va en Telegram: el nombre, si está prendido; si no, las iniciales."""
+    return nombre_de(v) if NOMBRE_EN_TELEGRAM else iniciales_de(v)
+
+
+def paciente_tg(i: dict) -> str:
+    """Lo mismo para una intervención de la lista de EvWeb."""
+    if NOMBRE_EN_TELEGRAM:
+        return i.get('paciente') or i.get('iniciales') or '¿?'
+    return (iniciales(i.get('paciente')) if i.get('paciente') else None) or i.get('iniciales') or '¿?'
+
+
 def nombre_de(v: dict) -> str:
     """Lo que se muestra en Telegram: el nombre; si no hay (cargada a mano), las iniciales."""
     return (v.get('paciente') or '').strip() or v.get('iniciales') or '¿?'
@@ -112,7 +128,7 @@ def texto(caso: dict, v: dict) -> str:
 
     lineas = [
         f"{ICONO_ESTADO.get(caso['estado'], '')} <b>Caso NIVO · {e(fecha)}</b> · {e(v.get('institucion') or '¿institución?')}",
-        f"<b>Paciente:</b> {e(nombre_de(v))}"
+        f"<b>Paciente:</b> {e(nombre_tg(v))}"
         + (f" · {v['edad']} {e((v.get('edad_unidad') or 'años').lower())}" if v.get('edad') is not None else '')
         + f" · DNI {'✓' if documento_numerico(v.get('documento')) else '✗'}"
         + f" · afiliado {'✓' if v.get('afiliado') else '✗'}",
@@ -177,7 +193,7 @@ def linea_sin_enviar(caso: dict, v: dict, doc: dict) -> str:
         fecha = f.strftime('%d/%m')
     except (TypeError, ValueError):
         dias = None
-    base = f"{html.escape(fecha or '¿?')} · {html.escape(nombre_de(v))} · {html.escape(v.get('obra_social') or '¿OS?')}"
+    base = f"{html.escape(fecha or '¿?')} · {html.escape(nombre_tg(v))} · {html.escape(v.get('obra_social') or '¿OS?')}"
     if doc['falta']:
         estado = 'falta ' + ', '.join(doc['falta'])
     elif doc['por_subir']:
@@ -196,7 +212,7 @@ def linea_evweb(i: dict) -> str:
     except ValueError:
         fecha, dias = i.get('fecha') or '¿?', ''
     importe = f" · ${html.escape(i['importe'])}" if i.get('importe') else ''
-    return (f"• {html.escape(fecha)} · {html.escape(i.get('paciente') or i.get('iniciales') or '¿?')} · "
+    return (f"• {html.escape(fecha)} · {html.escape(paciente_tg(i))} · "
             f"{html.escape((i.get('obra_social') or '¿OS?')[:22])}{importe}{dias}")
 
 

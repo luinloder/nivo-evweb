@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import configurar  # noqa: E402
 import robot as rb  # noqa: E402
-from nivoevweb import config, entradas  # noqa: E402
+from nivoevweb import config, entradas, tarjeta  # noqa: E402
 from nivoevweb.casos import Almacen  # noqa: E402
 from test_dialogo import CHAT, BotFalso, msg  # noqa: E402
 from test_robot import pdf_protocolo  # noqa: E402
@@ -108,6 +108,31 @@ class Retencion(unittest.TestCase):
             self.assertFalse((Path(t) / 'pdfs' / 'x.pdf').exists())
 
 
+class CodigoEnArchivo(unittest.TestCase):
+    """Con el robot sin ventana, el código de vinculación lo muestra verificar.py desde un archivo."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self._datos = config.DATOS
+        config.DATOS = Path(self.tmp.name)
+        config.RUTA_CONFIG = config.DATOS / 'config.json'
+        config.ENTRADA = config.DATOS / 'entrada'
+
+    def tearDown(self):
+        config.DATOS = self._datos
+        self.tmp.cleanup()
+
+    def test_el_codigo_queda_en_la_carpeta_de_datos_y_se_borra_al_vincular(self):
+        r = rb.Robot(sin_telegram=True)
+        r.bot = BotFalso()
+        r.codigo = '654321'
+        r._anotar_codigo()
+        self.assertEqual(config.ruta_vincular().read_text(encoding='utf-8'), '654321')
+        self.assertTrue(str(config.ruta_vincular()).startswith(self.tmp.name))  # nunca en la carpeta de verdad
+        r.atender(msg('/start 654321'))
+        self.assertTrue(r.tg.get('chat_id'))
+        self.assertFalse(config.ruta_vincular().exists())
+
+
 class Vinculacion(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -139,6 +164,8 @@ class Vinculacion(unittest.TestCase):
         self.assertIsNone(self.r.tg.get('chat_id'))
 
     def test_un_nombre_con_signos_no_rompe_los_mensajes(self):
+        tarjeta.NOMBRE_EN_TELEGRAM = True  # con el nombre prendido, que es donde pueden aparecer los signos
+        self.addCleanup(setattr, tarjeta, 'NOMBRE_EN_TELEGRAM', False)
         self.r.tg['chat_id'] = CHAT
         self.r.ingresar([(pdf_protocolo(), 'p.pdf', 'prueba')])
         cid = next(iter(self.r.alm.casos))

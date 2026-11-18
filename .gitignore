@@ -8,3 +8,6 @@ config.json
 
 # La clave del puente vive en LOCALAPPDATA/NivoEvweb/extension, nunca en el repositorio.
 extension/clave.json
+
+# El entorno lo arma uv (uv sync); no va al repositorio.
+.venv/

@@ -1,0 +1,18 @@
+[project]
+name = "nivo-evweb"
+version = "0.5.3"
+description = "Robot NIVO -> EvWeb (AMA): carga de protocolos de anestesia y seguimiento de debitos"
+readme = "LEEME.md"
+requires-python = ">=3.12"
+# PyMuPDF es AGPL: el codigo fuente va con el paquete (ver SEGURIDAD.md).
+dependencies = [
+    # PyMuPDF 2.x trae como obligatorio su motor de diseño para IA (onnxruntime, numpy, pymupdf4llm: cientos de MB
+    # que el robot no usa). La rama 1.x hace todo lo que el robot necesita.
+    "pymupdf>=1.27,<2",
+    "requests>=2.32",
+    "keyring>=25",
+]
+
+[tool.uv]
+# no es una libreria que se publica: uv sólo arma el entorno con las versiones fijadas en uv.lock
+package = false

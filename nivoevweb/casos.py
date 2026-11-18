@@ -21,7 +21,7 @@ import os
 import re
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 from . import pdf as nivo
 

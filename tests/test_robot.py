@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -158,8 +158,18 @@ class Tarjeta(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_por_defecto_iniciales_en_telegram(self):
+        # el paquete viene con el nombre apagado: Telegram no cifra los chats con bots
+        self.assertFalse(tarjeta.NOMBRE_EN_TELEGRAM)
+        t = tarjeta.texto(self.caso, self.alm.vista(self.cid))
+        self.assertNotIn('Juana', t)
+        self.assertIn('J. A. P. G.', t)
+
     def test_nombre_si_dni_y_afiliado_no(self):
         # Arturo, 17/11/2026: «me sirve más poder ver el nombre concreto». El DNI y el afiliado siguen fuera.
+        # (Es su ajuste: «nombre_en_telegram» prendido en su config.json.)
+        tarjeta.NOMBRE_EN_TELEGRAM = True
+        self.addCleanup(setattr, tarjeta, 'NOMBRE_EN_TELEGRAM', False)
         t = tarjeta.texto(self.caso, self.alm.vista(self.cid))
         for prohibido in ('30111222', '998877'):
             self.assertNotIn(prohibido, t)

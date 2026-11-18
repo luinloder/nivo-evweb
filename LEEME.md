@@ -6,6 +6,13 @@ intervención» rellena el formulario con el caso, adjunta los PDF y agrega las 
 
 Diseño y contexto: `Barad-dur/40 - Educación Médica/AMA Mendoza/Facturación en EvWeb - carga desde NIVO.md`.
 
+> **Para instalarlo en otra PC: [INSTALAR.md](INSTALAR.md).** Es un solo comando, `instalar.ps1`, con `uv`, que
+> trae Python 3.13 y las librerías con versiones fijas de `uv.lock`. Lo sigue `verificar.py`, que dice qué falta.
+> Si la persona usa una IA con acceso a la consola, la IA sigue [AGENTS.md](AGENTS.md): corre los pasos y verifica,
+> pero los secretos y los datos de pacientes no pasan por ella.
+> Desarrollo: `uv sync` y después `uv run python -m unittest discover -s tests`. PyMuPDF queda en la rama 1.x: la 2.x
+> obliga a instalar `onnxruntime` y otros paquetes que el robot no usa.
+
 ## Ponerlo en marcha (una sola vez)
 
 1. **Crear el bot.** En Telegram, abrí **@BotFather** y mandá `/newbot`. Dale un nombre (por ejemplo, «NIVO EvWeb

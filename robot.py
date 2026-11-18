@@ -74,9 +74,22 @@ class Robot:
         token = None if sin_telegram else config.secreto('telegram_token')
         self.bot = Bot(token) if token else None
         self.tg = self.alm.e['telegram']
+        tarjeta.NOMBRE_EN_TELEGRAM = bool(self.cfg.get('nombre_en_telegram'))
         self.codigo = None
         if self.bot and not self.tg.get('chat_id'):
             self.codigo = f'{secrets.randbelow(10**6):06d}'
+        self._anotar_codigo()
+
+    def _anotar_codigo(self):
+        """El código de vinculación también queda en un archivo: con el robot sin ventana, verificar.py lo muestra."""
+        try:
+            ruta = config.ruta_vincular()
+            if self.codigo:
+                ruta.write_text(self.codigo, encoding='utf-8')
+            elif ruta.exists():
+                ruta.unlink()
+        except OSError:
+            pass
 
     # --------------------------------------------------------------- arranque
     def presentarse(self):
@@ -161,16 +174,18 @@ class Robot:
             if self.codigo and texto == f'/start {self.codigo}' and (msg.get('chat') or {}).get('type', 'private') == 'private':
                 self.tg['chat_id'] = chat
                 self.codigo = None
+                self._anotar_codigo()
                 self.alm.guardar()
                 self.bot.enviar(chat, '¡Listo! Quedé vinculado a este chat.\n\n' + AYUDA)
                 print('Vinculado a tu chat.')
             elif texto.startswith('/start') and self.codigo:
                 # El bot es público: alguien podría probar códigos. A los 5 intentos fallidos se
-                # cambia el código (se ve sólo en la consola de quien lo instala).
+                # cambia el código (se ve sólo en la consola de quien lo instala y en verificar.py).
                 self.intentos = getattr(self, 'intentos', 0) + 1
                 if self.intentos >= 5:
                     self.codigo = f'{secrets.randbelow(10**6):06d}'
                     self.intentos = 0
+                    self._anotar_codigo()
                     log.warning('vinculación: 5 códigos equivocados; se generó otro')
                     print(f'\n  Hubo intentos con códigos equivocados. Código nuevo: /start {self.codigo}\n')
             return
@@ -269,7 +284,7 @@ class Robot:
             pista = ('Uno por línea, como «12.01.03 - Amigdalectomía».' if campo == 'codigos'
                      else 'Formato 14:35.' if 'anestesia' in campo else '')
             self.bot.enviar(chat, f'Escribí: <b>{CAMPOS_CORREGIBLES.get(campo, campo)}</b> '
-                                  f'({html.escape(tarjeta.nombre_de(self.alm.vista(cid)))}). {pista}')
+                                  f'({html.escape(tarjeta.nombre_tg(self.alm.vista(cid)))}). {pista}')
             return
         self.bot.responder_boton(q['id'])
 
@@ -281,7 +296,7 @@ class Robot:
         filas = []
         for c in nuevos[-20:]:
             v = self.alm.vista(c['id'])
-            filas.append([{'text': f"{v.get('fecha') or '¿?'} · {tarjeta.nombre_de(v)} · "
+            filas.append([{'text': f"{v.get('fecha') or '¿?'} · {tarjeta.nombre_tg(v)} · "
                                    f"{(v.get('obra_social') or '¿OS?')[:18]}", 'callback_data': f"ver|{corto(c['id'])}"}])
         self.bot.enviar(chat, f'<b>{len(nuevos)} sin revisar</b>. Tocá uno para ver la tarjeta.',
                         {'inline_keyboard': filas})
@@ -303,7 +318,7 @@ class Robot:
             fecha = dt.date.fromisoformat(v.get('fecha')).strftime('%d/%m')
         except (TypeError, ValueError):
             fecha = '¿?'
-        return f"{fecha} · {tarjeta.nombre_de(v)} · {(v.get('obra_social') or '¿OS?')[:18]}"
+        return f"{fecha} · {tarjeta.nombre_tg(v)} · {(v.get('obra_social') or '¿OS?')[:18]}"
 
     def recibir_extra(self, chat, datos: bytes):
         """Una foto o un PDF que no es de NIVO: protocolo quirúrgico o SISAO."""
@@ -368,7 +383,7 @@ class Robot:
     def _rotulo_clave(self, k: str) -> str | None:
         if k.startswith('m:'):
             i = next((x for x in self.alm.intervenciones_evweb(False) if x.get('id') == k[2:]), None)
-            return i and f"{(i.get('fecha') or '¿?')[:5]} · {i.get('paciente') or i.get('iniciales') or '¿?'} · {(i.get('obra_social') or '')[:16]} · n.º {i['id']}"
+            return i and f"{(i.get('fecha') or '¿?')[:5]} · {tarjeta.paciente_tg(i)} · {(i.get('obra_social') or '')[:16]} · n.º {i['id']}"
         cid = self.alm.por_corto(k)
         return cid and self._rotulo(cid)
 
@@ -646,11 +661,15 @@ def main():
 
 def tomar_cerrojo():
     """Un solo robot a la vez: dos robots se pisarían en Telegram y en el estado."""
-    import msvcrt
     f = open(config.DATOS / 'robot.lock', 'a+')
     try:
         f.seek(0)
-        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        try:
+            import msvcrt  # Windows
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        except ImportError:
+            import fcntl  # Mac
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         f.close()
         return None

@@ -34,7 +34,7 @@ def main():
     print(f'Extensión lista en:\n\n    {destino}\n')
     print('Si es la primera vez, en Chrome: chrome://extensions -> «Modo de desarrollador» -> «Cargar descomprimida»')
     print('-> elegí esa carpeta. Si ya estaba cargada, tocá ↻ en la tarjeta de la extensión.')
-    print('Después, reiniciá el robot para que abra el puente: Stop-ScheduledTask / Start-ScheduledTask "Robot NIVO EvWeb".')
+    print('Si el robot ya estaba andando, reinicialo para que tome la clave (instalar.ps1 lo hace solo).')
 
 
 if __name__ == '__main__':

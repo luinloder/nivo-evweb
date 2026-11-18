@@ -11,6 +11,7 @@ van al Administrador de credenciales de Windows (servicio «NivoEvweb») y el po
 se vacía al terminar.
 """
 import imaplib
+import os
 import re
 import ssl
 import subprocess
@@ -37,9 +38,9 @@ def extraer_clave_app(texto: str | None) -> str | None:
 
 
 def leer_portapapeles() -> str:
+    orden = ['powershell', '-NoProfile', '-Command', 'Get-Clipboard -Raw'] if os.name == 'nt' else ['pbpaste']
     try:
-        r = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard -Raw'],
-                           capture_output=True, text=True, timeout=10)
+        r = subprocess.run(orden, capture_output=True, text=True, timeout=10)
         return r.stdout or ''
     except Exception:
         return ''
@@ -47,7 +48,7 @@ def leer_portapapeles() -> str:
 
 def vaciar_portapapeles():
     try:
-        subprocess.run(['clip'], input='', text=True, timeout=10)
+        subprocess.run(['clip'] if os.name == 'nt' else ['pbcopy'], input='', text=True, timeout=10)
     except Exception:
         pass
 
@@ -74,6 +75,9 @@ def configurar_telegram():
         yo = Bot(token).quien_soy()
         config.guardar_secreto('telegram_token', token)
         print(f"OK: bot @{yo.get('username')} (agregar a grupos: {'sí' if yo.get('can_join_groups') else 'no'})")
+        if token != actual:
+            reiniciar_robot()  # el robot sin ventana toma el token y genera el código de vinculación
+            print('Siguiente: uv run python verificar.py — te dice el código para mandarle al bot (/start …).')
     except ErrorTelegram as ex:
         print(f'Telegram rechazó el token ({ex}). No se guardó.')
     finally:
@@ -134,9 +138,9 @@ def reiniciar_robot():
     try:
         r = subprocess.run(['powershell', '-NoProfile', '-Command', orden], capture_output=True, text=True, timeout=60)
         if 'reiniciado' in (r.stdout or ''):
-            print('Robot reiniciado: ya está mirando la casilla.')
+            print('Robot reiniciado con la configuración nueva.')
     except Exception:
-        print('Reiniciá el robot para que tome la casilla: Stop-ScheduledTask / Start-ScheduledTask "Robot NIVO EvWeb".')
+        print('Reiniciá el robot para que tome la configuración nueva (ver INSTALAR.md).')
 
 
 def main():
