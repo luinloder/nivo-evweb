@@ -21,7 +21,18 @@ import json
 import logging
 import re
 import threading
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class _Servidor(ThreadingHTTPServer):
+    """El de la biblioteca averigua el nombre de red de 127.0.0.1 al abrir el puerto (socket.getfqdn): en algunas
+    Mac esa consulta tarda ~30 s hasta rendirse (en las de GitHub, el robot tardaba 35 s en abrir el puente, 18/11).
+    Al puente no le sirve: se saltea."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = '127.0.0.1', self.server_address[1]
 
 from . import debitos as deb
 from . import tarjeta
@@ -182,7 +193,7 @@ class Puente:
 
     def arrancar(self) -> bool:
         try:
-            self.servidor = ThreadingHTTPServer(('127.0.0.1', self.puerto), _manejador(self))
+            self.servidor = _Servidor(('127.0.0.1', self.puerto), _manejador(self))
         except OSError as ex:
             log.error('puente: no pude abrir el puerto %s (%s). La extensión no va a encontrar al robot.',
                       self.puerto, ex)
