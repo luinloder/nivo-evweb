@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+# Los datos de los casos viven en %LOCALAPPDATA%\NivoEvweb, nunca acá.
+*.pdf
+estado.json
+config.json
+*.log
+
+# La clave del puente vive en LOCALAPPDATA/NivoEvweb/extension, nunca en el repositorio.
+extension/clave.json

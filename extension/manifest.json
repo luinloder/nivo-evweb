@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "NIVO → EvWeb",
+  "version": "0.5.2",
+  "description": "Rellena «Cargar intervención» de EvWeb con los casos que el robot leyó de NIVO, y sigue los débitos hasta que se cobran. No guarda nada en EvWeb: eso lo hacés vos.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "fondo.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://ama.evweb.com.ar/Pages/Asociaciones/frmCargaDeIntervencion.aspx*"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle",
+      "world": "MAIN",
+      "js": [
+        "principal.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://ama.evweb.com.ar/Pages/Asociaciones/frmCargaDeIntervencion.aspx*"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle",
+      "js": [
+        "relleno.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://ama.evweb.com.ar/*"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle",
+      "js": [
+        "lista.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://ama.evweb.com.ar/*"
+      ],
+      "all_frames": false,
+      "run_at": "document_idle",
+      "js": [
+        "debitos_lector.js",
+        "tablero.js"
+      ]
+    }
+  ]
+}

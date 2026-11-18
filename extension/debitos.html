@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Débitos · NIVO → EvWeb</title>
+  <link rel="stylesheet" href="debitos.css">
+</head>
+<body>
+  <header class="cabecera">
+    <div>
+      <h1>Débitos</h1>
+      <p class="bajada">Cada débito de EvWeb, de la cirugía al cobro: si se refacturó, si se cobró y qué falta.</p>
+    </div>
+    <div class="actualizacion">
+      <button id="actualizar" class="primario">Actualizar desde EvWeb</button>
+      <div id="progreso" class="tenue" role="status" aria-live="polite"></div>
+    </div>
+  </header>
+
+  <main>
+    <div id="aviso" class="aviso-general" hidden></div>
+
+    <section class="resumen" aria-label="Resumen">
+      <div id="fichas" class="fichas"></div>
+      <div id="barra" class="barra-estados"></div>
+    </section>
+
+    <section class="filtros" aria-label="Filtros">
+      <label>Año <select id="f-anio"></select></label>
+      <label>Obra social <select id="f-os"></select></label>
+      <label title="La categoría que EvWeb le pone a cada débito («Relacionados a…»)">Categoría <select id="f-motivo"></select></label>
+      <label class="buscar">Buscar <input id="f-paciente" type="search" placeholder="paciente o texto del motivo"></label>
+      <div id="f-matricula" class="chips" role="group" aria-label="Matrícula" hidden></div>
+      <div id="f-estado" class="chips" role="group" aria-label="Estado"></div>
+      <label class="casilla"><input id="f-reclamables" type="checkbox"> Sólo pediátricos reclamables</label>
+    </section>
+
+    <section class="graficos" aria-label="Por categoría, por obra social y por texto del motivo">
+      <figure class="grafico">
+        <figcaption>Por categoría de EvWeb <span class="tenue">· importe debitado · tocá una barra para filtrar</span></figcaption>
+        <div id="g-motivos"></div>
+      </figure>
+      <figure class="grafico">
+        <figcaption>Por obra social <span class="tenue">· importe debitado</span></figcaption>
+        <div id="g-os"></div>
+      </figure>
+      <figure class="grafico ancho">
+        <figcaption>Por texto del motivo <span class="tenue">· importe debitado · agrupado por texto igual · tocá una barra para filtrar</span></figcaption>
+        <div id="g-textos"></div>
+      </figure>
+    </section>
+
+    <section id="dictamenes" class="dictamenes" hidden>
+      <details>
+        <summary><strong>¿Qué motivos se refacturan?</strong> <span id="dict-resumen" class="tenue"></span></summary>
+        <p class="tenue">Un renglón por cada texto de motivo (el de la obra social y la respuesta de auditoría) de los
+          débitos sin refacturación, de más a menos plata. Lo que elijas vale para todos los débitos con ese texto,
+          también los que vengan. Mientras no lo definas, quedan pendientes. «Según el caso»: lo decidís en cada débito.</p>
+        <p><button id="dict-sugerencias" class="secundario" hidden></button></p>
+        <div id="dict-tabla"></div>
+      </details>
+    </section>
+
+    <section aria-label="Débitos">
+      <h2 id="titulo-lista"></h2>
+      <div id="lista"></div>
+      <div class="mas"><button id="mas" class="secundario" hidden>Mostrar más</button></div>
+    </section>
+
+    <section id="sueltas" class="sueltas" hidden>
+      <details>
+        <summary id="sueltas-titulo"></summary>
+        <p class="tenue">Refacturaciones que no pude unir con ningún débito (otro paciente, otra fecha o un débito que ya no figura en «Mis Débitos»). Si alguna es de un débito, enlazala desde ese débito.</p>
+        <div id="sueltas-lista"></div>
+      </details>
+    </section>
+  </main>
+
+  <div id="globo" class="globo" role="tooltip" hidden></div>
+  <script src="debitos.js"></script>
+</body>
+</html>
