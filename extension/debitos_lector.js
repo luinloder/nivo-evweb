@@ -6,8 +6,9 @@
 // Todo con pedidos directos (fetch + DOMParser, sin marcos ni páginas dibujadas). Corre en una pestaña de
 // EvWeb, cada 6 horas o cuando se pide desde la pantalla «Débitos», y le pasa todo al robot (127.0.0.1)
 // por fondo.js.
-// El 19/11/2026 EvWeb cerró la página vieja (/Pages/Asociaciones/frmMisDebitos.aspx: «No tenés permisos para
-// acceder a esta sección») y la reemplazó por /MisDebitos. La lista y el detalle son ahora pedidos GET que la
+// El 18/11/2026, entre las 17:17 y las 21:21, EvWeb cerró la página vieja (/Pages/Asociaciones/frmMisDebitos.aspx:
+// «No tenés permisos para acceder a esta sección») y la reemplazó por /MisDebitos. Lo avisó el 19/11 a las 9:32
+// («Rediseñamos Mi Facturación y Mis Débitos», en las notificaciones de EvWeb). La lista y el detalle son ahora pedidos GET que la
 // propia página hace con X-Requested-With; el detalle va por n.º de intervención y de débito, sin postbacks.
 (() => {
   if (window.top !== window) return;
@@ -91,7 +92,7 @@
     if (!r.ok) throw new Error(`EvWeb respondió ${r.status}`);
     if (r.redirected && new URL(r.url).pathname.toLowerCase() !== new URL(ruta, location.origin).pathname.toLowerCase()) {
       // la misma página («usuario sin loguear») dice «No tenés permisos» con la sesión cerrada y con una sección que
-      // EvWeb dio de baja, como pasó el 19/11 con la página vieja de débitos
+      // EvWeb dio de baja, como pasó el 18/11 con la página vieja de débitos
       throw new Error('EvWeb no me deja ver la página: o se cerró tu sesión (iniciala y tocá «Actualizar desde EvWeb») o EvWeb la cambió');
     }
     return new DOMParser().parseFromString(await r.text(), 'text/html');

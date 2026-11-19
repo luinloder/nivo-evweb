@@ -110,14 +110,17 @@ dibujadas. Orden de lectura:
 - el detalle de cada débito que el robot todavía no tiene: un GET a `/MisDebitos/Detalle` por n.º de intervención y
   de débito, leído por sus rótulos («Motivo principal», «Dictamen auditoría», «Paciente», «Total debitado»…).
 
-**El 19/11/2026 EvWeb cerró la página vieja** (`/Pages/Asociaciones/frmMisDebitos.aspx` responde «No tenés permisos
-para acceder a esta sección») y la reemplazó por `/MisDebitos`. La 0.5.6 lee la nueva. Comparada con lo que había
+**El 18/11/2026, entre las 17:17 y las 21:21, EvWeb cerró la página vieja** (`/Pages/Asociaciones/frmMisDebitos.aspx`
+responde «No tenés permisos para acceder a esta sección») y la reemplazó por `/MisDebitos`. La hora sale del
+registro de la extensión: la última lectura buena fue a las 17:17, y a las 21:21 falló con la sesión abierta (el
+robot había leído la lista de intervenciones 6 s antes). EvWeb lo avisó el 19/11 a las 9:32, en sus
+notificaciones: «Rediseñamos Mi Facturación y Mis Débitos», con un video de cada pantalla. La 0.5.6 lee la nueva. Comparada con lo que había
 leído la vieja, sobre 41 débitos: el mismo motivo, el mismo dictamen, la misma edad y las mismas prácticas.
 
 **Qué marca EvWeb.** No hay un estado «aceptado»: la aceptación está sólo en el texto de la auditoría, y la decide
 Arturo por texto en «¿Qué motivos se refacturan?» (la tarjeta lo ofrece cuando el texto lo dice). Sí marca
 «Liquidado» y «Refacturado». «Refacturado» no quiere decir que el débito se refacturó: marca un **débito de una
-refacturación**. El 19/11, los 21 marcados eran exactamente los débitos cuya intervención figura como refacturada;
+refacturación**. El aviso de EvWeb lo dice así: «las refacturaciones aparecen identificadas con una R». El 19/11, los 21 marcados eran exactamente los débitos cuya intervención figura como refacturada;
 en 19 esa intervención era la refacturación de un débito anterior, y en 13 la debitaron entera. Por eso, si a una
 refacturación la debitaron, lo que dejó es su importe menos ese débito; si no queda nada, el débito original pasa a
 «Refacturado y debitado otra vez» y no suma a lo pendiente, porque la plata que se pelea es la del débito nuevo.
