@@ -12,10 +12,11 @@
   const ESTADOS = {
     pendiente: 'Pendiente de refacturar',
     sin_cobrar: 'Refacturado, sin cobrar',
+    redebitado: 'Refacturado y debitado otra vez',
     recuperado: 'Recuperado',
     aceptado: 'Aceptado (no se refactura)',
   };
-  const ORDEN_ESTADOS = ['pendiente', 'sin_cobrar', 'recuperado', 'aceptado'];
+  const ORDEN_ESTADOS = ['pendiente', 'sin_cobrar', 'redebitado', 'recuperado', 'aceptado'];
 
   let datos = null;
   let idUsuario = null;
@@ -170,10 +171,9 @@
   function pintarResumen(items) {
     const suma = (lista) => lista.reduce((s, x) => s + (x.importe || 0), 0);
     const de = (e) => items.filter((x) => x.estado === e);
-    // lo cobrado sale de las refacturaciones, sin contar dos veces una que cubre dos débitos
-    const cobradas = new Map();
-    for (const x of items) for (const r of x.refacturadas || []) if (r.cobrada) cobradas.set(r.id, r);
-    const cobrado = [...cobradas.values()].reduce((s, r) => s + importeDe(r.importe), 0);
+    // lo cobrado lo calcula el robot por débito: la parte de cada refacturación cobrada que le toca (una que cubre
+    // dos débitos se reparte) menos lo que le debitaron a esa refacturación
+    const cobrado = items.reduce((s, x) => s + (x.recuperado || 0), 0);
     const reclamables = de('pendiente').filter((x) => x.nota).length;
     const n = (lista) => `${lista.length} ${lista.length === 1 ? 'débito' : 'débitos'}`;
     $('fichas').replaceChildren(
@@ -181,6 +181,9 @@
       ficha('Pendiente de refacturar', pesos(suma(de('pendiente'))),
         n(de('pendiente')) + (reclamables ? ` · ${reclamables} pediátricos reclamables` : ''), 'pendiente'),
       ficha('Refacturado, sin cobrar', pesos(suma(de('sin_cobrar'))), n(de('sin_cobrar')), 'sin_cobrar'),
+      de('redebitado').length
+        ? ficha('Refacturado y debitado otra vez', pesos(suma(de('redebitado'))),
+          `${n(de('redebitado'))} · la refacturación también se debitó`, 'redebitado') : '',
       ficha('Cobrado al refacturar', pesos(cobrado), `${n(de('recuperado'))} recuperados`, 'recuperado'),
       ficha('Aceptado (pérdida)', pesos(suma(de('aceptado'))), n(de('aceptado')), 'aceptado'));
 
@@ -323,14 +326,18 @@
     const debito = h('li', { class: refs.length ? 'trazo-lleno' : 'trazo-cortado' }, h('span', { class: 'nodo n-debito', 'aria-hidden': 'true' }),
       h('b', {}, 'Débito'), h('span', { class: 'dato' }, `${x.fecha_debito || ''} · ${pesos(x.importe)}`),
       h('span', { class: 'dato', title: x.motivo_leido ? x.categoria : '' }, x.motivo_leido ? (x.texto_motivo || x.categoria) : 'motivo sin leer todavía'),
-      x.practica ? h('span', { class: 'dato' }, `${x.practica}${x.practica_como === 'importe' ? ' (deducida del importe)' : ''}`) : null);
+      x.practica ? h('span', { class: 'dato' }, `${x.practica}${x.practica_como === 'importe' ? ' (deducida del importe)' : ''}`) : null,
+      x.sobre_refacturacion ? h('span', { class: 'dato cuidado', title: 'EvWeb marca este débito «Refacturado»: la intervención debitada es una refacturación' },
+        'débito de una refacturación',
+        (x.origen || []).length ? ` (del débito n.º ${x.origen.map((o) => `${o.id_debito} del ${o.fecha_debito}`).join(', ')})` : '') : null);
 
     let refact;
     if (refs.length) {
       refact = h('li', { class: refs.every((r) => r.cobrada) ? 'trazo-lleno' : 'trazo-cortado' },
         h('span', { class: 'nodo n-refacturada', 'aria-hidden': 'true' }),
         h('b', {}, 'Refacturada', h('span', { class: `confianza ${x.confianza || ''}`, title: CONFIANZA_TEXTO[x.confianza] || '' }, CONFIANZA[x.confianza] || '')),
-        refs.map((r) => h('span', { class: 'dato' }, verEnEvweb(r.id), ` · ${pesos(importeDe(r.importe))}${r.facturada ? '' : ' · sin facturar'}`)));
+        refs.map((r) => h('span', { class: 'dato' }, verEnEvweb(r.id), ` · ${pesos(importeDe(r.importe))}${r.facturada ? '' : ' · sin facturar'}`,
+          r.debitado ? h('span', { class: 'cuidado' }, ` · debitada ${pesos(r.debitado)}`) : null)));
     } else if (x.estado === 'aceptado') {
       refact = h('li', {}, h('span', { class: 'nodo n-aceptado', 'aria-hidden': 'true' }),
         h('b', {}, 'No se refactura'), h('span', { class: 'dato' }, x.marca === 'aceptado' ? 'lo marcaste vos' : 'la auditoría aceptó el débito'));
@@ -347,6 +354,10 @@
         h('span', { class: 'dato bien' }, `Cobrada · ${pesos(x.recuperado)}`),
         conIva ? h('span', { class: 'dato' }, 'incluye IVA') : null,
         falta ? h('span', { class: 'dato cuidado' }, `en parte: faltan ${pesos(falta)}`) : null);
+    } else if (x.estado === 'redebitado') {
+      cobro = h('li', {}, h('span', { class: 'nodo n-redebitado', 'aria-hidden': 'true' }), h('b', {}, 'Cobro'),
+        h('span', { class: 'dato falta' }, 'Nada: la refacturación también se debitó'),
+        (x.redebitos || []).map((y) => h('span', { class: 'dato' }, `débito n.º ${y.id_debito} del ${y.fecha_debito} · ${pesos(y.importe)}`)));
     } else if (x.estado === 'sin_cobrar') {
       cobro = h('li', {}, h('span', { class: 'nodo n-sin_cobrar', 'aria-hidden': 'true' }), h('b', {}, 'Cobro'),
         h('span', { class: 'dato cuidado' }, 'Sin cobrar todavía'),
@@ -401,12 +412,26 @@
     return h('article', { class: `debito e-${x.estado}` },
       h('div', { class: 'cab' },
         h('div', { class: 'quien' }, h('strong', {}, x.paciente || '¿paciente?'),
-          h('div', { class: 'tenue' }, [x.obra_social, `débito n.º ${x.id_debito}`, x.edad != null ? `${x.edad} años` : null].filter(Boolean).join(' · '))),
+          h('div', { class: 'tenue' }, [x.obra_social, `débito n.º ${x.id_debito}`, x.edad != null ? `${x.edad} años` : null,
+            x.liquidado === false ? 'EvWeb todavía no lo liquidó' : null].filter(Boolean).join(' · '))),
         h('span', { class: 'monto' }, pesos(x.importe)),
         h('span', { class: 'estado' }, h('span', { class: `punto p-${x.estado}`, 'aria-hidden': 'true' }), ESTADOS[x.estado])),
       lineaDeTiempo(x),
       x.nota ? h('div', { class: 'nota' }, x.nota) : null,
+      sugerencia(x),
       detalle(x));
+  }
+
+  // EvWeb no tiene un estado «aceptado»: la aceptación está sólo en el texto de la auditoría. Si el texto lo dice y
+  // nadie definió todavía ese texto, se ofrece definirlo desde la tarjeta (vale para todos los débitos con el mismo
+  // texto, como en la tabla «¿Qué motivos se refacturan?»).
+  function sugerencia(x) {
+    if (x.estado !== 'pendiente' || x.marca || x.decision || x.sugerencia !== 'aceptado' || !x.clave_dictamen) return null;
+    const mismos = datos.items.filter((y) => y.clave_dictamen === x.clave_dictamen && !(y.refacturadas || []).length).length;
+    return h('div', { class: 'sugerencia' },
+      h('span', {}, 'La auditoría dice que se acepta el débito, pero ese texto todavía no lo definiste. '),
+      boton(mismos > 1 ? `Tomarlo como aceptado (${mismos} débitos con este texto)` : 'Tomarlo como aceptado', 'secundario',
+        () => robot('dictamenes', { datos: { cambios: { [x.clave_dictamen]: 'aceptado' } } })));
   }
 
   // ---------------------------------------------------------------- todo

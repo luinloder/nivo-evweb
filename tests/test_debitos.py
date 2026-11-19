@@ -76,6 +76,20 @@ class Funciones(unittest.TestCase):
         self.assertIsNone(deb.dictamen('SE RECLAMA; NO SE ACEPTA DEBITO'))
         self.assertEqual(deb.dictamen('CORRESPONDE AL 50%. SE ACEPTA DEBITO'), 'aceptado')
 
+    def test_dictamen_otras_formas_de_aceptar(self):
+        # las formas que aparecían en los textos de auditoría el 19/11 y no se sugerían
+        for texto in ('DIF DE VALOR ACEPTA DEBITO - RELACIONADOS AL ACUERDO VIGENTE',
+                      'X\nNO SE RECLAMA; DEBITO ACEPTADO; AUD.COMPARTIDA',
+                      'X\nDEBITO ACORDADO EN AUD COMPARTIDA',
+                      'X\nCODIGO CORRECTO ACORDARDO EN AUD COMPARTIDA',
+                      'X\nEL AGENTE FINANCIADOR SE ACEPTA EN AUD.COMAPRTIDA'):
+            self.assertEqual(deb.dictamen(texto), 'aceptado', texto)
+        for texto in ('X\nSE RECLAMA; NO SE ACEPTA DEBITO. SEGUN LO ACORDADO',
+                      'NOMENCLADOR 2025 NO ACEPTADO, DEBITO',
+                      'DIFERENCIA DE VALORES ACORDADOS - RELACIONADOS AL ACUERDO VIGENTE',
+                      'X\nNO ACEPTA DEBITO'):
+            self.assertIsNone(deb.dictamen(texto), texto)
+
     def test_misma_obra_social_por_palabras(self):
         self.assertTrue(deb.misma_os('OSEP', 'OSEP - EFECTORES EXTERNOS'))
         self.assertTrue(deb.misma_os('OSEP - Efectores...', 'OSEP - EFECTORES EXTERNOS'))  # cortado: la última no cuenta
@@ -256,6 +270,44 @@ class Tablero(unittest.TestCase):
         self.assertNotEqual(por_id['72000']['estado'], 'recuperado')
         self.assertNotIn('540000', [r['id'] for r in por_id['72000']['candidatas']])
         self.assertTrue(ev['refacturadas'])
+
+    def test_las_marcas_de_evweb_se_guardan(self):
+        filas = [{**d, 'detalle': f"/MisDebitos/Detalle?idIntervencion={d['id_intervencion']}&idDebito={d['id_debito']}",
+                  'liquidado': d['id_debito'] != '74583', 'refacturado': False} for d in DEBITOS]
+        self.alm.e['evweb_debitos']['debitos']['72000']['control'] = 'ctl00$body$grdGrilla$ctl02$imgVer'
+        self.alm.registrar_debitos(filas)
+        guardado = self.alm.e['evweb_debitos']['debitos']['72000']
+        self.assertEqual((guardado['refacturado_evweb'], guardado['liquidado']), (False, True))
+        self.assertNotIn('control', guardado)  # el botón de la página vieja ya no sirve
+        self.assertTrue(guardado['detalle'].startswith('/MisDebitos/Detalle?'))
+        _, por_id = self.tablero()
+        self.assertFalse(por_id['74583']['liquidado'])
+        self.assertIsNone(deb.tablero({'debitos': {'1': {'id_debito': '1', 'id_intervencion': '2'}}})['items'][0]['liquidado'])
+
+    def test_una_refacturacion_debitada_entera_no_es_un_recupero(self):
+        # el 73000 se refacturó en la 567659 (121.000, con IVA, cobrada); después le debitaron esa refacturación
+        # entera: es lo que EvWeb marca «Refacturado» en el débito nuevo
+        de_la_refact = {'id_debito': '76000', 'id_intervencion': '567659', 'fecha_debito': '01/11/2026',
+                        'paciente': 'RIOS PEDRO', 'fecha_intervencion': '05/06/2026', 'obra_social': 'Galeno Argentina SA',
+                        'importe': '121.000,00', 'refacturado': True, 'liquidado': True}
+        self.alm.registrar_debitos(DEBITOS + [de_la_refact])
+        t, por_id = self.tablero()
+        a, b = por_id['73000'], por_id['76000']
+        self.assertEqual((a['estado'], a['recuperado']), ('redebitado', 0.0))
+        self.assertEqual([x['id_debito'] for x in a['redebitos']], ['76000'])
+        self.assertEqual(a['refacturadas'][0]['debitado'], 121000.0)
+        self.assertEqual(b['estado'], 'pendiente')  # lo que hay que pelear es el débito de la refacturación
+        self.assertTrue(b['sobre_refacturacion'])
+        self.assertEqual([x['id_debito'] for x in b['origen']], ['73000'])
+        self.assertEqual(t['totales']['redebitado'], 100000.0)
+        self.assertEqual(t['totales']['recuperado'], 0.0)
+        # si la refacturación se debitó sólo en parte, el resto sí se recuperó
+        self.alm.registrar_debitos(DEBITOS + [{**de_la_refact, 'importe': '21.000,00'}])
+        _, por_id = self.tablero()
+        self.assertEqual((por_id['73000']['estado'], por_id['73000']['recuperado']), ('recuperado', 100000.0))
+        # una marca a mano manda
+        self.alm.marcar_debito('73000', 'pendiente')
+        self.assertEqual(self.tablero()[1]['73000']['estado'], 'pendiente')
 
     def test_una_refacturacion_compartida_se_reparte(self):
         # dos débitos del mismo paciente y la misma cirugía, una sola refacturación cobrada

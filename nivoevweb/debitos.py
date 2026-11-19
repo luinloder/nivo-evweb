@@ -172,11 +172,19 @@ def nombres_de_textos(motivos) -> dict[str, str]:
     return {k: a_frase(sorted(f.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]) for k, f in formas.items()}
 
 
+# Las formas de aceptar un débito en los textos de auditoría de EvWeb (relevadas el 19/11/2026 sobre 399): «se acepta
+# (el) débito», «acepta débito» (sin «se»: 17 que antes no se sugerían), «débito aceptado», «débito acordado»,
+# «acordado en aud. compartida» (también «acordardo») y «se acepta en aud.». Una negación («no se acepta débito»,
+# «no aceptado») no cuenta, ni «valores acordados» (es el motivo del débito, no lo que dice la auditoría).
+_ACEPTA = re.compile(r'(?<!no )(?<!no se )\b(?:se )?acepta (?:el )?debito|(?<!no )\bdebito aceptado|\bdebito acordado'
+                     r'|\bacorda?r?do en aud|(?<!no )\bse acepta en aud')
+
+
 def dictamen(motivo: str | None) -> str | None:
-    """Lo que dice la auditoría al final del motivo, si lo dice. Una negación («no se acepta debito», 3 casos el
-    18/11) no es un dictamen de aceptación."""
+    """Lo que dice la auditoría en el motivo, si lo dice. Una negación («no se acepta debito», 3 casos el 18/11) no es
+    un dictamen de aceptación."""
     m = normalizar(motivo)
-    if re.search(r'(?<!no )se acepta (el )?debito', m):
+    if _ACEPTA.search(m):
         return 'aceptado'
     if re.search(r'se rechaza (el )?debito', m):
         return 'rechazado'
@@ -315,15 +323,36 @@ def reparto(enlaces: dict[str, dict], monto_de: dict[str, float]) -> dict[tuple[
     return out
 
 
+def neto_de_refacturacion(r: dict, debitado: float) -> float:
+    """Lo que dejó una refacturación después de sus propios débitos: si la debitaron entera (el mismo importe, con
+    o sin IVA), nada."""
+    monto = importe(r.get('importe'))
+    if debitado and (mismo_importe(monto, debitado) or debitado >= monto):
+        return 0.0
+    return max(0.0, monto - debitado)
+
+
 def estado_de(d: dict, enlace: dict, refact_por_id: dict[str, dict], manual: str | None,
-              partes: dict[tuple[str, str], float] | None = None, decision: str | None = None) -> tuple[str, float]:
-    """(estado, importe recuperado: la parte de cada refacturación cobrada que le toca a este débito)."""
+              partes: dict[tuple[str, str], float] | None = None, decision: str | None = None,
+              debitado_sobre: dict[str, float] | None = None) -> tuple[str, float]:
+    """(estado, importe recuperado: la parte de cada refacturación cobrada que le toca a este débito, menos lo que
+    le debitaron a esa refacturación). `debitado_sobre`: {n.º de intervención: suma de sus débitos}.
+
+    Una refacturación también puede ser debitada: es lo que EvWeb marca «Refacturado» en un débito (el 19/11, 21
+    débitos; en 19 la intervención era la refacturación de un débito anterior, y en 13 la debitaron entera). Antes se
+    contaba como cobrada y el débito original figuraba «recuperado». Si lo que quedó no llega al 1 % del débito,
+    el estado es «redebitado»: la plata sigue perdida y lo que hay que pelear es el débito de la refacturación."""
     k = d.get('id_debito')
-    recuperado = round(sum(importe(refact_por_id[r]['importe']) * (partes or {}).get((k, r), 1.0)
-                           for r in enlace['refacturadas'] if r in refact_por_id and refact_por_id[r].get('cobrada')), 2)
+    sobre = debitado_sobre or {}
+    parte = lambda r: (partes or {}).get((k, r), 1.0)  # noqa: E731
+    netos = {r: neto_de_refacturacion(refact_por_id[r], sobre.get(r, 0.0)) for r in enlace['refacturadas'] if r in refact_por_id}
+    recuperado = round(sum(netos[r] * parte(r) for r in netos if refact_por_id[r].get('cobrada')), 2)
     if manual in ('aceptado', 'pendiente'):
         return manual, recuperado
     if enlace['refacturadas']:
+        redebitada = any(sobre.get(r) for r in netos)
+        if redebitada and sum(netos[r] * parte(r) for r in netos) <= max(1, importe(d.get('importe')) * 0.01):
+            return 'redebitado', 0.0
         todas = [refact_por_id[r] for r in enlace['refacturadas'] if r in refact_por_id]
         if todas and all(r.get('cobrada') for r in todas):
             return 'recuperado', recuperado
@@ -346,13 +375,26 @@ def tablero(datos: dict) -> dict:
     estados_manual = datos.get('estados') or {}
     decisiones = datos.get('dictamenes') or {}
     nombres = nombres_de_textos(d.get('motivo') for d in debitos)
+    # los débitos de cada intervención: si la intervención es una refacturación, son débitos de la refacturación
+    debitos_de: dict[str, list[dict]] = {}
+    for d in debitos:
+        debitos_de.setdefault(str(d.get('id_intervencion') or ''), []).append(d)
+    debitado_sobre = {i: round(sum(importe(x.get('importe')) for x in ds), 2) for i, ds in debitos_de.items()}
+    # de qué débito es refacturación cada intervención (para mostrarlo en el débito de la refacturación)
+    origen_de: dict[str, list[str]] = {}
+    for k, e in enlaces.items():
+        for r in e['refacturadas']:
+            origen_de.setdefault(r, []).append(k)
+    por_id = {d['id_debito']: d for d in debitos}
+    breve = lambda x: {c: x.get(c) for c in ('id_debito', 'id_intervencion', 'fecha_debito')} | {'importe': importe(x.get('importe'))}  # noqa: E731
     items, usadas = [], set()
     for d in debitos:
         k = d['id_debito']
         e = enlaces[k]
         usadas.update(e['refacturadas'])
         cd = clave_dictamen(d.get('motivo'))
-        estado, recuperado = estado_de(d, e, refact_por_id, estados_manual.get(k), partes, decisiones.get(cd))
+        estado, recuperado = estado_de(d, e, refact_por_id, estados_manual.get(k), partes, decisiones.get(cd), debitado_sobre)
+        iid = str(d.get('id_intervencion') or '')
         practica, como = practica_debitada(d)
         monto = importe(d.get('importe'))
         nota = None
@@ -374,19 +416,26 @@ def tablero(datos: dict) -> dict:
             'categoria': categoria(d.get('motivo')),
             'clave_texto': clave_texto(d.get('motivo')),
             'texto_motivo': nombres.get(clave_texto(d.get('motivo'))),
-            'dictamen': d.get('dictamen'),
+            'dictamen': dictamen(d.get('motivo')),  # con la regla de hoy, no con la de cuando se leyó
+            'liquidado': d.get('liquidado'),  # la marca de EvWeb; None si se leyó antes del 19/11
+            'refacturado_evweb': bool(d.get('refacturado_evweb')),
+            # un débito de una refacturación: EvWeb lo marca «Refacturado» (o su intervención figura como refacturada)
+            'sobre_refacturacion': bool(d.get('refacturado_evweb')) or iid in refact_por_id,
+            'origen': [breve(por_id[o]) for o in origen_de.get(iid, []) if o != k and o in por_id],
+            'redebitos': [breve(x) for r in e['refacturadas'] for x in debitos_de.get(r, [])],
             'clave_dictamen': cd, 'decision': decisiones.get(cd), 'sugerencia': sugerencia_dictamen(d.get('motivo')),
             'practica': practica, 'practica_como': como, 'nota': nota,
             'motivo_leido': d.get('motivo') is not None,
             'no_se_pudo_leer': d.get('ultimo_fallo') if d.get('motivo') is None and d.get('fallos') else None,
             'matricula': matricula_de(datos, d.get('id_intervencion')),
-            'refacturadas': [refact_por_id[r] for r in e['refacturadas'] if r in refact_por_id],
+            'refacturadas': [{**refact_por_id[r], 'debitado': debitado_sobre.get(r, 0.0)}
+                             for r in e['refacturadas'] if r in refact_por_id],
             'confianza': e['confianza'],
             'marca': estados_manual.get(k),  # lo que marcó Arturo a mano, si marcó algo
             'candidatas': [r for r in refacturadas if r['id'] not in e['refacturadas'] and es_refacturacion_de(r, d)
                            and mismo_paciente(r.get('paciente'), d.get('paciente'))][:8],
         })
-    orden = {'pendiente': 0, 'sin_cobrar': 1, 'recuperado': 2, 'aceptado': 3}
+    orden = {'pendiente': 0, 'sin_cobrar': 1, 'redebitado': 2, 'recuperado': 3, 'aceptado': 4}
     # lo pendiente arriba; dentro de cada estado, lo más reciente primero
     items.sort(key=lambda x: (orden[x['estado']], -int((fecha_iso(x['fecha_debito']) or '0000-00-00').replace('-', ''))))
 
@@ -409,6 +458,8 @@ def tablero(datos: dict) -> dict:
             'sin_cobrar': suma(lambda x: x['importe'], ('sin_cobrar',)),
             'pendiente': suma(lambda x: x['importe'], ('pendiente',)),
             'aceptado': suma(lambda x: x['importe'], ('aceptado',)),
+            # la misma plata que el débito de su refacturación: no se suma a lo pendiente
+            'redebitado': suma(lambda x: x['importe'], ('redebitado',)),
         },
         'anios': anios,
         'motivos': sorted(motivos.values(), key=lambda m: (m['categoria'] == SIN_MOTIVO, m['categoria'] == SIN_CATEGORIA,

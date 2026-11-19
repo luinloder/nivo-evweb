@@ -519,7 +519,11 @@ class Almacen:
         """La lista de «Débitos por intervención». Devuelve los n.º de débito a los que todavía
         les falta el detalle (el motivo)."""
         ev = self._ev_debitos()
-        campos = ('id_intervencion', 'fecha_debito', 'paciente', 'fecha_intervencion', 'obra_social', 'importe', 'control')
+        # `detalle`: la dirección del detalle en /MisDebitos (desde el 19/11/2026; antes, `control`, el botón de la
+        # página vieja que EvWeb cerró)
+        campos = ('id_intervencion', 'fecha_debito', 'paciente', 'fecha_intervencion', 'obra_social', 'importe', 'detalle')
+        # las marcas que EvWeb pone en cada débito desde /MisDebitos: «Liquidado» y «Refacturado»
+        marcas = (('liquidado', 'liquidado'), ('refacturado', 'refacturado_evweb'))
         vistos = set()
         for f in filas or []:
             k = str(f.get('id_debito') or '').strip()
@@ -532,6 +536,11 @@ class Almacen:
             for c in campos:
                 if f.get(c) is not None:
                     d[c] = str(f[c])[:200]
+            for c, destino in marcas:
+                if isinstance(f.get(c), bool):
+                    d[destino] = f[c]
+            if f.get('detalle'):
+                d.pop('control', None)
         # la lista llega entera: los que ya no están (anulados) se marcan y dejan de mostrarse. Si llegara mucho más
         # corta que lo conocido, no se marca nada (sería una lectura incompleta).
         if len(vistos) >= 0.9 * len(ev['debitos']):

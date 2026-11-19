@@ -99,13 +99,29 @@ muestra cada débito como una línea: **cirugía → débito → refacturación 
 - **Al cargar** («Cargar en EvWeb»): avisa si está el recargo pediátrico y el paciente tiene más de 14 años, si no
   está y tiene 14 o menos, y por qué te debitó esa obra social en los últimos dos años.
 
-**Cómo se lee EvWeb (0.5.0).** `debitos_lector.js` lee con pedidos directos, sin tocar nada: hace `fetch` a EvWeb
-con tu sesión y lee el HTML con `DOMParser`, sin marcos ni páginas dibujadas. Orden de lectura:
-- la tabla de «Mis Débitos», con las 396 filas en un solo pedido;
+**Cómo se lee EvWeb (0.5.0; débitos en la página nueva desde la 0.5.6).** `debitos_lector.js` lee con pedidos
+directos, sin tocar nada: hace `fetch` a EvWeb con tu sesión y lee el HTML con `DOMParser`, sin marcos ni páginas
+dibujadas. Orden de lectura:
+- la tabla «Débitos por intervención» de `/MisDebitos` (`/MisDebitos/IntervencionesCard`, con un rango de fechas desde
+  2000: sin rango trae sólo 6 meses), con las 399 filas en un solo pedido de 0,85 s y las marcas «Liquidado» y
+  «Refacturado» de cada débito;
 - las refacturadas: «Filtrar» y «Todas», que son dos POST;
 - la matrícula, sólo si hay intervenciones nuevas;
-- el detalle de cada débito que el robot todavía no tiene: un POST con el formulario de la lista, el mismo que manda
-  «Ver detalles», y se lee por sus etiquetas (`body_lblMotivo`, `body_lblImporteDeb`…).
+- el detalle de cada débito que el robot todavía no tiene: un GET a `/MisDebitos/Detalle` por n.º de intervención y
+  de débito, leído por sus rótulos («Motivo principal», «Dictamen auditoría», «Paciente», «Total debitado»…).
+
+**El 19/11/2026 EvWeb cerró la página vieja** (`/Pages/Asociaciones/frmMisDebitos.aspx` responde «No tenés permisos
+para acceder a esta sección») y la reemplazó por `/MisDebitos`. La 0.5.6 lee la nueva. Comparada con lo que había
+leído la vieja, sobre 41 débitos: el mismo motivo, el mismo dictamen, la misma edad y las mismas prácticas.
+
+**Qué marca EvWeb.** No hay un estado «aceptado»: la aceptación está sólo en el texto de la auditoría, y la decide
+Arturo por texto en «¿Qué motivos se refacturan?» (la tarjeta lo ofrece cuando el texto lo dice). Sí marca
+«Liquidado» y «Refacturado». «Refacturado» no quiere decir que el débito se refacturó: marca un **débito de una
+refacturación**. El 19/11, los 21 marcados eran exactamente los débitos cuya intervención figura como refacturada;
+en 19 esa intervención era la refacturación de un débito anterior, y en 13 la debitaron entera. Por eso, si a una
+refacturación la debitaron, lo que dejó es su importe menos ese débito; si no queda nada, el débito original pasa a
+«Refacturado y debitado otra vez» y no suma a lo pendiente, porque la plata que se pelea es la del débito nuevo.
+Con los datos del 19/11: 15 débitos ($ 0,89 M) pasan a ese estado y lo recuperado baja de $ 14,97 M a $ 13,78 M.
 
 Tiempos medidos el 18/11:
 
@@ -127,7 +143,8 @@ IVA y el detalle sin él: ×1,105 en prepagas y ×1,21. Los 23 débitos que nunc
 **Revisión integral del 18/11.** Una revisión independiente del código encontró 15 problemas. Los que se
 verificaron con los datos están corregidos:
 - **Enlaces a la propia intervención.** La intervención debitada a veces también figura como refacturada: 19 débitos
-  ($1,19 M) se mostraban «recuperados». Ahora una refacturación tiene que ser otra intervención, con n.º mayor.
+  ($1,19 M) se mostraban «recuperados». Ahora una refacturación tiene que ser otra intervención, con n.º mayor. El
+  19/11 se supo qué eran: débitos de refacturaciones, los que EvWeb marca «Refacturado» (ver «Qué marca EvWeb»).
 - **Refacturaciones compartidas.** Una refacturación enlazada a varios débitos se contaba entera para cada uno. Ahora
   se reparte en proporción al importe y deja de ser «segura». Lo recuperado bajó de $20,0 M a $15,0 M, que coincide
   con la suma de cada refacturación cobrada contada una vez.

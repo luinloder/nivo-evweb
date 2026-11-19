@@ -62,6 +62,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 32px 60px; }
 .p-sin_cobrar { background: var(--cuidado); }
 .p-recuperado { background: var(--bien); }
 .p-aceptado { background: var(--gris); }
+/* redebitado: la misma plata que el débito de su refacturación (que ya cuenta como pendiente): rojo rayado */
+.p-redebitado { background: repeating-linear-gradient(135deg, var(--critico) 0 2px, #f6d3d3 2px 4px); }
 
 .barra-estados { margin-top: 14px; }
 .segmentos { display: flex; gap: 2px; height: 28px; }
@@ -72,6 +74,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 32px 60px; }
 .s-sin_cobrar { background: var(--cuidado); }
 .s-recuperado { background: var(--bien); }
 .s-aceptado { background: var(--gris); color: var(--tinta); }
+.s-redebitado { background: repeating-linear-gradient(135deg, var(--critico) 0 3px, #f6d3d3 3px 7px); color: var(--tinta); }
 .leyenda { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 7px; color: var(--tinta-2); font-size: 12.5px; }
 .leyenda span { display: inline-flex; align-items: center; gap: 6px; }
 
@@ -136,6 +139,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 32px 60px; }
 .linea .nodo.n-sin_cobrar { background: var(--cuidado); }
 .linea .nodo.n-falta { background: var(--superficie); border: 2px dashed var(--critico); }
 .linea .nodo.n-aceptado { background: var(--gris); }
+.linea .nodo.n-redebitado { background: repeating-linear-gradient(135deg, var(--critico) 0 2px, #f6d3d3 2px 4px); }
 .linea .nodo.n-nada { background: var(--superficie); border: 2px solid var(--linea); }
 .linea b { display: block; color: var(--tinta); font-size: 12.5px; }
 .linea .dato { display: block; overflow-wrap: anywhere; }
@@ -149,6 +153,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 32px 60px; }
 }
 
 .nota { margin-top: 8px; background: #fff3ee; border-left: 3px solid var(--serio); padding: 6px 10px; border-radius: 0 6px 6px 0; font-size: 13px; }
+.sugerencia { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px;
+  background: #f1f5fb; border-left: 3px solid var(--acento); padding: 6px 10px; border-radius: 0 6px 6px 0; }
 .debito details { margin-top: 8px; }
 .debito summary { cursor: pointer; color: var(--acento-osc); font-size: 13px; width: max-content; }
 .motivo { white-space: pre-wrap; background: #f4f3ef; border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 12.5px; color: var(--tinta); }

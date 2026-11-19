@@ -1,10 +1,14 @@
 // Lee de EvWeb lo necesario para el seguimiento de débitos, con la sesión de Arturo y sin tocar nada:
-//   1. «Mis Débitos»: la tabla «Débitos por intervención» completa;
+//   1. «Mis Débitos» (/MisDebitos): la tabla «Débitos por intervención» completa, con las marcas
+//      «Liquidado» y «Refacturado» de cada débito;
 //   2. las intervenciones refacturadas, y la matrícula de cada intervención si hay alguna nueva;
 //   3. el detalle de cada débito que el robot todavía no tiene (el motivo), de a uno.
 // Todo con pedidos directos (fetch + DOMParser, sin marcos ni páginas dibujadas). Corre en una pestaña de
 // EvWeb, cada 6 horas o cuando se pide desde la pantalla «Débitos», y le pasa todo al robot (127.0.0.1)
 // por fondo.js.
+// El 19/11/2026 EvWeb cerró la página vieja (/Pages/Asociaciones/frmMisDebitos.aspx: «No tenés permisos para
+// acceder a esta sección») y la reemplazó por /MisDebitos. La lista y el detalle son ahora pedidos GET que la
+// propia página hace con X-Requested-With; el detalle va por n.º de intervención y de débito, sin postbacks.
 (() => {
   if (window.top !== window) return;
   if (window.__nivoEvwebDebitos) return;
@@ -19,8 +23,11 @@
   const ESPERA_TRAS_FALLA = 30 * 60 * 1000;
   const VIGENCIA_PEDIDO = 10 * 60 * 1000;
   const CADA = 6 * 3600 * 1000;
-  const RUTA_DEBITOS = '/Pages/Asociaciones/frmMisDebitos.aspx';
+  const RUTA_DEBITOS = '/MisDebitos/IntervencionesCard';
   const RUTA_LISTA = '/Pages/Asociaciones/frmIntervencionListar.aspx';
+  // «Débitos por intervención» trae los últimos 6 meses si no se le da un rango: con éste trae todos (el 19/11,
+  // 399, los mismos que la página vieja)
+  const DESDE = '01/01/2000';
   const YO = Math.random().toString(36).slice(2);
 
   let corriendo = false;
@@ -69,21 +76,28 @@
 
   // ------------------------------------------------------------------ pedidos directos a EvWeb
   // Desde la 0.5.0 no se abre ni se dibuja ninguna página: se pide el HTML con fetch (la misma sesión) y se lee
-  // con DOMParser. «Ver detalles» o «Filtrar» son el mismo POST que mandaría el formulario. Medido el 18/11: el
+  // con DOMParser. «Filtrar» en la lista de intervenciones es el mismo POST que mandaría el formulario; en
+  // /MisDebitos, la lista y el detalle son GET. Medido el 18/11 (página vieja): el
   // detalle de un débito, de 0,2 a 0,7 s (antes, de 6 a 9 s recargando «Mis Débitos» en un marco); las 183
   // refacturadas, 0,8 s; la matrícula con 1127 intervenciones, 1,9 s. Y fetch no depende de los temporizadores
   // que Chrome frena en una pestaña oculta (el 17/11 eso llevó la lista de 30 segundos a 40 minutos).
   const texto = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-  async function pedir(ruta, cuerpo) {
-    const r = await fetch(ruta, cuerpo
+  // `parcial`: un pedido como los que hace la propia página /MisDebitos (devuelve un pedazo de HTML)
+  async function pedir(ruta, cuerpo, parcial = false) {
+    const opciones = cuerpo
       ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: cuerpo }
-      : { credentials: 'same-origin' });
+      : { credentials: 'same-origin', headers: parcial ? { 'X-Requested-With': 'XMLHttpRequest' } : {} };
+    const r = await fetch(ruta, opciones);
     if (!r.ok) throw new Error(`EvWeb respondió ${r.status}`);
     if (r.redirected && new URL(r.url).pathname.toLowerCase() !== new URL(ruta, location.origin).pathname.toLowerCase()) {
-      throw new Error('Se cerró tu sesión de EvWeb: iniciala y tocá «Actualizar desde EvWeb»');
+      // la misma página («usuario sin loguear») dice «No tenés permisos» con la sesión cerrada y con una sección que
+      // EvWeb dio de baja, como pasó el 19/11 con la página vieja de débitos
+      throw new Error('EvWeb no me deja ver la página: o se cerró tu sesión (iniciala y tocá «Actualizar desde EvWeb») o EvWeb la cambió');
     }
     return new DOMParser().parseFromString(await r.text(), 'text/html');
   }
+  const dosDigitos = (n) => String(n).padStart(2, '0');
+  const hoy = () => { const f = new Date(); return `${dosDigitos(f.getDate())}/${dosDigitos(f.getMonth() + 1)}/${f.getFullYear()}`; };
   // los campos del formulario, como los mandaría el navegador (sin botones)
   function campos(d) {
     if (!d.forms[0]) return [];
@@ -102,23 +116,50 @@
   const num = (s) => parseFloat(String(s || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
 
   // ------------------------------------------------------------------ 1. «Mis Débitos»
-  // El HTML trae todas las filas (DataTables pagina en el navegador). Se guarda el formulario: cada «Ver
-  // detalles» se manda desde esta misma página, sin volver a pedirla (el 18/11, varios seguidos dieron bien).
+  // «Débitos por intervención» (/MisDebitos/IntervencionesCard): el HTML trae todas las filas (DataTables pagina
+  // en el navegador). Cada fila tiene el botón «Ver detalle» con la dirección del detalle (n.º de intervención y
+  // de débito) y las marcas de EvWeb: «L» (liquidado) y «R» (refacturado). Las columnas se buscan por su título;
+  // las fechas, por su rótulo («Fecha débito:», «Fecha prestación:»).
+  const sinTildes = (s) => String(s || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
   async function leerLista() {
-    const d = await pedir(RUTA_DEBITOS);
+    const d = await pedir(`${RUTA_DEBITOS}?${new URLSearchParams({ InterFechaDesde: DESDE, InterFechaHasta: hoy() })}`, null, true);
     const filas = new Map();
-    for (const tr of d.querySelectorAll('#body_grdGrilla tbody tr')) {
-      const c = tr.cells;
-      if (!c || c.length < 8 || !/^\d+$/.test(texto(c[2]))) continue;
-      const a = tr.querySelector('a[href*="imgVer"]');
-      const ctl = a && /__doPostBack\('([^']+)'/.exec(a.getAttribute('href') || '');
-      filas.set(texto(c[2]), {
-        id_debito: texto(c[2]), id_intervencion: texto(c[1]), fecha_debito: texto(c[3]), paciente: texto(c[4]),
-        fecha_intervencion: texto(c[5]), obra_social: texto(c[6]), importe: texto(c[7]), control: ctl ? ctl[1] : null,
-      });
+    for (const tabla of d.querySelectorAll('table')) {
+      const titulos = [...tabla.querySelectorAll('thead th')].map((th) => sinTildes(texto(th)));
+      const col = (t, otra) => (titulos.includes(t) ? titulos.indexOf(t) : otra);
+      const iOS = col('razon social', 1);
+      const iDetalle = col('detalle', 2);
+      const iImporte = col('debito', 4);
+      for (const tr of tabla.querySelectorAll('tbody tr')) {
+        const b = tr.querySelector('button[data-url]');
+        const c = tr.cells;
+        if (!b || !c || c.length <= Math.max(iOS, iDetalle, iImporte)) continue;
+        const u = new URL(b.dataset.url, location.origin);
+        const idDebito = u.searchParams.get('idDebito');
+        const idInterv = u.searchParams.get('idIntervencion');
+        if (!/^\d+$/.test(idDebito || '') || !/^\d+$/.test(idInterv || '')) continue;
+        // el nombre entero va en el title (el texto se corta con CSS)
+        const entero = (el) => (el ? ((el.getAttribute('title') || '').replace(/\s+/g, ' ').trim() || texto(el)) : '');
+        const rotulos = [...c[iDetalle].querySelectorAll('span')];
+        const fecha = (rotulo) => {
+          const i = rotulos.findIndex((s) => sinTildes(texto(s)).startsWith(rotulo));
+          return i >= 0 && rotulos[i + 1] ? texto(rotulos[i + 1]) : '';
+        };
+        const marca = (nombre) => !!tr.querySelector(`[aria-label="${nombre}"]`);
+        filas.set(idDebito, {
+          id_debito: idDebito, id_intervencion: idInterv,
+          fecha_debito: fecha('fecha debito'), fecha_intervencion: fecha('fecha prestacion'),
+          paciente: entero(c[iDetalle].querySelector('[title]')),
+          obra_social: entero(c[iOS].querySelector('[title]') || c[iOS]),
+          importe: texto(c[iImporte]).replace(/[$\s]/g, ''),
+          liquidado: b.dataset.isLiquidado != null ? b.dataset.isLiquidado === 'true' : marca('Liquidado'),
+          refacturado: marca('Refacturado'),
+          detalle: u.pathname + u.search,
+        });
+      }
     }
-    if (!filas.size) throw new Error('No encontré la tabla de débitos: ¿está abierta tu sesión de EvWeb?');
-    return { filas: [...filas.values()], formulario: campos(d) };
+    if (!filas.size) throw new Error('No encontré la tabla de débitos en «Mis Débitos»: ¿está abierta tu sesión de EvWeb?');
+    return { filas: [...filas.values()] };
   }
 
   // ------------------------------------------------------------------ 2. el detalle de un débito
@@ -138,29 +179,40 @@
     c.querySelectorAll('br').forEach((b) => b.replaceWith(' '));
     return c.textContent.replace(/\s+/g, ' ').trim();
   };
-  // El detalle se lee por las etiquetas de EvWeb (body_lblMotivo, body_lblImporteDeb…). Se acepta sólo si es
-  // del débito pedido: misma fecha del débito, mismo paciente y mismo importe, o el de la lista sin IVA (con
-  // paciente, importe y fecha de cirugía había 20 débitos gemelos el 18/11; con la fecha del débito, ninguno). La lista muestra el débito con
-  // IVA y el detalle sin: ×1,105 en prepagas (los 23 que nunca se leían, el 18/11: todos a 0,905) o ×1,21.
+  // El detalle («VER DÉBITO») se lee por los rótulos de EvWeb: «Motivo principal», «Dictamen auditoría»,
+  // «Paciente», «Fecha débito», «Edad», «Total debitado» y la tabla de prácticas. Se pide por n.º de intervención
+  // y de débito, y se acepta sólo si coincide con la fila: misma fecha del débito, mismo paciente y mismo importe
+  // (con o sin IVA: en la página vieja, la lista lo mostraba con IVA y el detalle sin, ×1,105 en prepagas o ×1,21).
+  // El motivo se guarda como antes: la primera línea es el motivo y la segunda, el dictamen de auditoría (el
+  // 19/11, los 11 débitos comparados dieron el mismo texto que la página vieja).
   const CON_IVA = [1, 1.105, 1.21];
-  async function leerDetalle(formulario, fila) {
-    const cuerpo = new URLSearchParams(formulario.filter(([k]) => k !== '__EVENTTARGET' && k !== '__EVENTARGUMENT'));
-    cuerpo.set('__EVENTTARGET', fila.control);
-    cuerpo.set('__EVENTARGUMENT', '');
-    const d = await pedir(RUTA_DEBITOS, cuerpo);
-    const motivo = d.getElementById('body_lblMotivo');
+  async function leerDetalle(fila) {
+    const d = await pedir(fila.detalle, null, true);
+    const hojas = [...d.querySelectorAll('small, span, div, p, th, label')].filter((e) => !e.children.length);
+    const rotulo = (t) => hojas.find((e) => sinTildes(e.textContent) === t);
+    // el valor va al lado del rótulo, en la misma caja (un dictamen vacío es un valor vacío, no la caja de al lado)
+    const despues = (t) => { const r = rotulo(t); return r ? r.nextElementSibling : null; };
+    const antes = (t) => { const r = rotulo(t); return r ? r.previousElementSibling : null; };
+    // un texto que EvWeb corta con CSS trae el entero en el title
+    const entero = (el) => { const a = enUnaLinea(el); const t = el ? (el.getAttribute('title') || '').replace(/\s+/g, ' ').trim() : ''; return t.length > a.length ? t : a; };
+    const motivo = despues('motivo principal');
     if (!motivo) return { fallo: 'EvWeb no mostró el detalle', sinDetalle: true };
-    const importe = num(texto(d.getElementById('body_lblImporteDeb')));
-    if (!importe || !CON_IVA.some((f) => Math.abs(importe * f - num(fila.importe)) <= 1)) return { fallo: 'el importe no coincide con la lista' };
-    if (!mismoPaciente(texto(d.getElementById('body_lblPaciente')), fila.paciente)) return { fallo: 'el paciente no coincide con la lista' };
-    const fecha = texto(d.getElementById('body_lblFechaDebito'));
+    const importe = num(texto(antes('total debitado')));
+    if (!importe || !CON_IVA.some((f) => Math.abs(importe * f - num(fila.importe)) <= 1 || Math.abs(num(fila.importe) * f - importe) <= 1)) {
+      return { fallo: 'el importe no coincide con la lista' };
+    }
+    if (!mismoPaciente(texto(despues('paciente')), fila.paciente)) return { fallo: 'el paciente no coincide con la lista' };
+    const fecha = texto(despues('fecha debito'));
     if (fecha && fila.fecha_debito && fecha !== fila.fecha_debito) return { fallo: 'la fecha del débito no coincide con la lista' };
-    const descripcion = enUnaLinea(d.getElementById('body_lblDescripcionAudit'));
-    const edad = (texto(d.getElementById('body_lblEdadPaciente')).match(/\d+/) || [])[0] || null;
-    const practicas = [...d.querySelectorAll('#body_grdConsultaDebito tr')].slice(1)
-      .map((tr) => ({ descripcion: texto(tr.cells[0]), honorario: texto(tr.cells[1]) }))
+    const dictamen = entero(despues('dictamen auditoria'));
+    // «18 años»; un bebé figura en meses o días: tiene 0 años
+    const edadTexto = sinTildes(texto(despues('edad')));
+    const edad = /\d+\s*ano/.test(edadTexto) ? edadTexto.match(/\d+/)[0] : (/\d+\s*(mes|dia)/.test(edadTexto) ? '0' : null);
+    const practicas = [...d.querySelectorAll('table tbody tr')]
+      .filter((tr) => tr.cells.length >= 2 && tr.cells[0].tagName === 'TD' && sinTildes(texto(tr.cells[0])) !== 'total')
+      .map((tr) => ({ descripcion: entero(tr.cells[0].querySelector('[title]') || tr.cells[0]), honorario: texto(tr.cells[1]).replace(/[$\s.]/g, '') }))
       .filter((p) => p.descripcion);
-    return { motivo: (enUnaLinea(motivo) + (descripcion ? `\n${descripcion}` : '')).trim(), edad, practicas, verificado: true };
+    return { motivo: (entero(motivo) + (dictamen ? `\n${dictamen}` : '')).trim(), edad, practicas, verificado: true };
   }
 
   // ------------------------------------------------------------------ 3. la lista de intervenciones
@@ -249,8 +301,8 @@
 
   // ------------------------------------------------------------------ todo junto
   // Orden: la lista, las refacturadas (con eso ya se ven los enlaces y los estados), la matrícula si hay
-  // intervenciones nuevas, y el motivo de cada débito que todavía no lo tiene. Los detalles, de a uno: con dos
-  // a la vez EvWeb mezcló uno el 17/11 (el estado de la grilla vive en la sesión). Lo que se lee queda en el
+  // intervenciones nuevas, y el motivo de cada débito que todavía no lo tiene. Los detalles, de a uno (con dos
+  // a la vez la página vieja mezcló uno el 17/11; en la nueva no se probó y no hace falta). Lo que se lee queda en el
   // robot; si se corta, la próxima sigue. Un débito cuyo detalle no se puede verificar 3 veces deja de pedirse
   // por una semana (el robot anota por qué); un detalle que no aparece es la sesión y corta la lectura.
   async function actualizar(opciones = {}) {
@@ -268,7 +320,7 @@
     let cedida = false;
     try {
       avisar({ etapa: 'lista', texto: 'Leyendo «Mis Débitos»…' });
-      const { filas, formulario } = await leerLista();
+      const { filas } = await leerLista();
       const { faltan_detalle: faltan, faltan_matricula: faltanMat1 } = await robot('debitosLista', { datos: { debitos: filas } });
 
       avisar({ etapa: 'refacturadas', texto: 'Leyendo las intervenciones refacturadas…' });
@@ -284,14 +336,14 @@
       }
 
       const porId = new Map(filas.map((f) => [f.id_debito, f]));
-      const pendientes = faltan.map((k) => porId.get(k)).filter((f) => f && f.control);
+      const pendientes = faltan.map((k) => porId.get(k)).filter((f) => f && f.detalle);
       let hechos = 0;
       let sinDetalleSeguidos = 0;
       const contar = () => avisar({ etapa: 'detalle', texto: `Leyendo el motivo de cada débito: ${hechos}/${pendientes.length}`, hechos, total: pendientes.length });
       if (pendientes.length) contar();
       for (const f of pendientes) {
         if (!(await sigoSiendoDueno())) { cedida = true; break; } // otra pestaña tomó la posta
-        const det = await leerDetalle(formulario, f); // si se cerró la sesión, corta todo (no es culpa del débito)
+        const det = await leerDetalle(f); // si se cerró la sesión, corta todo (no es culpa del débito)
         sinDetalleSeguidos = det.sinDetalle ? sinDetalleSeguidos + 1 : 0;
         if (sinDetalleSeguidos >= 3) throw new Error('EvWeb dejó de mostrar los detalles: ¿se cerró tu sesión?');
         if (!det.sinDetalle) {
