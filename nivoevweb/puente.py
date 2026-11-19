@@ -220,7 +220,8 @@ class Puente:
                 faltan = self.alm.registrar_debitos((cuerpo or {}).get('debitos'))
                 log.info('puente: débitos de EvWeb leídos (%s; %s sin motivo)',
                          len(self.alm.e['evweb_debitos']['debitos']), len(faltan))
-                return 200, {'ok': True, 'faltan_detalle': faltan, 'faltan_matricula': self.alm.faltan_matricula()}
+                return 200, {'ok': True, 'faltan_detalle': faltan, 'faltan_matricula': self.alm.faltan_matricula(),
+                             'faltan_linea': self.alm.faltan_linea()}
             if metodo == 'POST' and partes == ['evweb', 'debitos', 'detalle']:
                 c = cuerpo or {}
                 if c.get('fallo'):
@@ -233,6 +234,12 @@ class Puente:
                 self.alm.registrar_refacturadas((cuerpo or {}).get('refacturadas'))
                 log.info('puente: %s refacturadas leídas de EvWeb', len(self.alm.e['evweb_debitos']['refacturadas']))
                 return 200, {'ok': True, 'faltan_matricula': self.alm.faltan_matricula()}
+            if metodo == 'POST' and partes == ['evweb', 'lineas']:
+                n = self.alm.registrar_lineas((cuerpo or {}).get('lineas'))
+                lineas = self.alm.e['evweb_debitos'].get('lineas') or {}
+                log.info('puente: %s líneas de tiempo leídas de EvWeb (%s guardadas; %s con refacturación)',
+                         len((cuerpo or {}).get('lineas') or []), len(lineas), sum(1 for x in lineas.values() if x.get('nuevas')))
+                return 200, {'ok': True, 'guardadas': n}
             if metodo == 'POST' and partes == ['evweb', 'matriculas']:
                 c = cuerpo or {}
                 suma = sum(len(m.get('intervenciones') or []) for m in c.get('matriculas') or [])

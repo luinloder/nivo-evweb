@@ -51,6 +51,7 @@ const PEDIDOS = {
   debitoDetalle: (m) => robot('/evweb/debitos/detalle', 'POST', m.datos || {}),
   refacturadas: (m) => robot('/evweb/refacturadas', 'POST', m.datos || {}),
   matriculas: (m) => robot('/evweb/matriculas', 'POST', m.datos || {}),
+  lineas: (m) => robot('/evweb/lineas', 'POST', m.datos || {}),
   debitos: () => robot('/debitos'),
   debitoEnlace: (m) => robot(`/debitos/${id(m.id)}/enlace`, 'POST', m.datos || {}),
   debitoEstado: (m) => robot(`/debitos/${id(m.id)}/estado`, 'POST', m.datos || {}),

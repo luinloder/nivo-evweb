@@ -276,14 +276,26 @@ def mismo_importe(a: float, b: float) -> bool:
     return bool(a and b) and any(abs(a * f - b) <= max(1, b * 0.01) or abs(b * f - a) <= max(1, a * 0.01) for f in FACTORES_IVA)
 
 
-def enlazar(debitos: list[dict], refacturadas: list[dict], manuales: dict[str, list[str] | None]) -> dict[str, dict]:
-    """{idDebito: {'refacturadas': [ids], 'confianza': 'manual'|'segura'|'probable'|None}}. «Segura»: una sola
-    refacturación, de la misma obra social, con el mismo importe (con o sin IVA) y que no comparte con otro débito."""
+def enlazar(debitos: list[dict], refacturadas: list[dict], manuales: dict[str, list[str] | None],
+            lineas: dict[str, dict] | None = None) -> dict[str, dict]:
+    """{idDebito: {'refacturadas': [ids], 'confianza': 'manual'|'evweb'|'segura'|'probable'|None}}.
+    «EvWeb»: la línea de tiempo de la intervención debitada dice «La intervención se refacturó - ID nueva: <n.º>»
+    (`lineas`, desde la 0.5.7). Es el enlace exacto: el 19/11/2026 coincidió con el deducido en 124 de 131 débitos,
+    agregó 3 que no se veían y eligió en 4 donde había dos candidatas. Si la línea se leyó y no nombra ninguna, el
+    débito no se refacturó (ese día no hubo ningún caso en que se dedujera una refacturación que EvWeb no tuviera).
+    Si la línea no se leyó todavía, se deduce por paciente y fecha. «Segura»: una sola refacturación, de la misma obra
+    social, con el mismo importe (con o sin IVA) y que no comparte con otro débito."""
+    lineas = lineas or {}
     out = {}
     for d in debitos:
         k = d['id_debito']
         if k in manuales:
             out[k] = {'refacturadas': list(manuales[k] or []), 'confianza': 'manual'}
+            continue
+        linea = lineas.get(str(d.get('id_intervencion') or ''))
+        if linea is not None:
+            nuevas = [str(n) for n in linea.get('nuevas') or []]
+            out[k] = {'refacturadas': nuevas, 'confianza': 'evweb' if nuevas else None}
             continue
         candidatas = [r for r in refacturadas
                       if r.get('fecha') == d.get('fecha_intervencion') and es_refacturacion_de(r, d)
@@ -321,6 +333,14 @@ def reparto(enlaces: dict[str, dict], monto_de: dict[str, float]) -> dict[tuple[
         for k in ks:
             out[(k, r)] = (monto_de.get(k, 0) / total) if total else 1 / len(ks)
     return out
+
+
+def refacturada_el(linea: dict | None) -> str | None:
+    """La fecha en que EvWeb registró la refacturación («24/02/2026 a las 10:01» -> «24/02/2026»)."""
+    for e in (linea or {}).get('eventos') or []:
+        if 'refactur' in normalizar(e.get('titulo')):
+            return (e.get('fecha') or '')[:10] or None
+    return None
 
 
 def neto_de_refacturacion(r: dict, debitado: float) -> float:
@@ -370,7 +390,7 @@ def tablero(datos: dict) -> dict:
     debitos = [d for d in (datos.get('debitos') or {}).values() if d.get('en_lista', True)]
     refacturadas = [{**r, 'matricula': matricula_de(datos, r.get('id'))} for r in datos.get('refacturadas') or []]
     refact_por_id = {r['id']: r for r in refacturadas}
-    enlaces = enlazar(debitos, refacturadas, datos.get('enlaces') or {})
+    enlaces = enlazar(debitos, refacturadas, datos.get('enlaces') or {}, datos.get('lineas'))
     partes = reparto(enlaces, {d['id_debito']: importe(d.get('importe')) for d in debitos})
     estados_manual = datos.get('estados') or {}
     decisiones = datos.get('dictamenes') or {}
@@ -386,6 +406,7 @@ def tablero(datos: dict) -> dict:
         for r in e['refacturadas']:
             origen_de.setdefault(r, []).append(k)
     por_id = {d['id_debito']: d for d in debitos}
+    lineas = datos.get('lineas') or {}
     breve = lambda x: {c: x.get(c) for c in ('id_debito', 'id_intervencion', 'fecha_debito')} | {'importe': importe(x.get('importe'))}  # noqa: E731
     items, usadas = [], set()
     for d in debitos:
@@ -428,8 +449,11 @@ def tablero(datos: dict) -> dict:
             'motivo_leido': d.get('motivo') is not None,
             'no_se_pudo_leer': d.get('ultimo_fallo') if d.get('motivo') is None and d.get('fallos') else None,
             'matricula': matricula_de(datos, d.get('id_intervencion')),
-            'refacturadas': [{**refact_por_id[r], 'debitado': debitado_sobre.get(r, 0.0)}
-                             for r in e['refacturadas'] if r in refact_por_id],
+            # una que EvWeb nombra en la línea de tiempo pero todavía no figura entre las refacturadas va igual
+            'refacturadas': [{**(refact_por_id.get(r) or {'id': r, 'importe': '', 'facturada': None, 'cobrada': False,
+                                                         'en_lista': False}),
+                              'debitado': debitado_sobre.get(r, 0.0)} for r in e['refacturadas']],
+            'refacturada_el': refacturada_el(lineas.get(iid)),
             'confianza': e['confianza'],
             'marca': estados_manual.get(k),  # lo que marcó Arturo a mano, si marcó algo
             'candidatas': [r for r in refacturadas if r['id'] not in e['refacturadas'] and es_refacturacion_de(r, d)

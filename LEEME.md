@@ -107,8 +107,23 @@ dibujadas. Orden de lectura:
   «Refacturado» de cada débito;
 - las refacturadas: «Filtrar» y «Todas», que son dos POST;
 - la matrícula, sólo si hay intervenciones nuevas;
+- la línea de tiempo de cada intervención debitada que el robot pide (0.5.7): un GET a `/Timeline/Get?id=<n.º>`, el
+  botón «Línea de tiempo» de «Mi Facturación». Trae cada evento con fecha (realizada, facturada, débito, liquidada,
+  pago) y «La intervención se refacturó - ID nueva: <n.º>». La primera vez son unas 390, de a una: unos 3 minutos.
+  Después, sólo las nuevas, y una vez por semana las que no tenían refacturación y tienen un débito del último año;
 - el detalle de cada débito que el robot todavía no tiene: un GET a `/MisDebitos/Detalle` por n.º de intervención y
   de débito, leído por sus rótulos («Motivo principal», «Dictamen auditoría», «Paciente», «Total debitado»…).
+
+**El enlace con la refacturación lo da EvWeb (0.5.7).** La línea de tiempo nombra la refacturación de cada
+intervención, y ése es el enlace («EvWeb» en la pantalla). Si la línea se leyó y no nombra ninguna, el débito no se
+refacturó. El enlace por paciente y fecha («seguro» o «probable») queda sólo para las intervenciones cuya línea todavía
+no se leyó. Comparados el 19/11, sobre 386 intervenciones: el mismo enlace en 124 de 131 débitos con refacturación
+(52 de ellos «probables»), 3 que la deducción no veía y 4 en que proponía dos. No hubo ninguna refacturación deducida
+que EvWeb no tuviera.
+
+**«Cobrado» quiere decir liquidada.** En la lista de intervenciones, «Cobrado: SI» también aparece en refacturaciones
+que no tuvieron ningún pago (5 el 19/11, debitadas enteras). El cobro real es el evento «Se cargó un pago» de la línea
+de tiempo. Como lo recuperado descuenta los débitos de cada refacturación, la cuenta queda bien.
 
 **El 18/11/2026, entre las 17:17 y las 21:21, EvWeb cerró la página vieja** (`/Pages/Asociaciones/frmMisDebitos.aspx`
 responde «No tenés permisos para acceder a esta sección») y la reemplazó por `/MisDebitos`. La hora sale del

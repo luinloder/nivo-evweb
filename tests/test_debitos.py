@@ -284,6 +284,51 @@ class Tablero(unittest.TestCase):
         self.assertFalse(por_id['74583']['liquidado'])
         self.assertIsNone(deb.tablero({'debitos': {'1': {'id_debito': '1', 'id_intervencion': '2'}}})['items'][0]['liquidado'])
 
+    @staticmethod
+    def linea(*titulos):
+        base = [{'titulo': 'La intervención fue realizada por el profesional.', 'fecha': '01/06/2026 a las 08:00'},
+                {'titulo': 'La intervención fue facturada. [A 0031-00000863]', 'fecha': '03/07/2026 a las 00:00'}]
+        return base + [{'titulo': t, 'fecha': '24/09/2026 a las 10:01'} for t in titulos]
+
+    def test_la_linea_de_tiempo_de_evweb_manda(self):
+        n = self.alm.registrar_lineas([
+            # el 73000: EvWeb confirma la refacturación que se deducía
+            {'id': '550000', 'eventos': self.linea('La intervención se refacturó - ID nueva: 567659')},
+            # el 74583: el robot deducía la 590000, pero EvWeb no registra ninguna refacturación
+            {'id': '571102', 'eventos': self.linea('Se cargó un débito en la intervención.')},
+            # el 74100: EvWeb nombra una refacturación que todavía no figura en la lista
+            {'id': '560001', 'eventos': self.linea('La intervención se refacturó - ID nueva: 600000')},
+            {'id': '540000', 'eventos': []},  # sin eventos: lectura fallida, no se guarda
+            {'id': 'x', 'eventos': self.linea()},
+        ])
+        self.assertEqual(n, 3)
+        _, por_id = self.tablero()
+        self.assertEqual((por_id['73000']['confianza'], [r['id'] for r in por_id['73000']['refacturadas']]), ('evweb', ['567659']))
+        self.assertEqual(por_id['73000']['refacturada_el'], '24/09/2026')
+        self.assertEqual((por_id['74583']['refacturadas'], por_id['74583']['estado']), ([], 'pendiente'))
+        x = por_id['74100']
+        self.assertEqual((x['estado'], x['confianza']), ('sin_cobrar', 'evweb'))
+        self.assertEqual((x['refacturadas'][0]['id'], x['refacturadas'][0]['en_lista']), ('600000', False))
+        # sin línea leída, se sigue deduciendo
+        self.assertNotIn('540000', self.alm.e['evweb_debitos']['lineas'])
+        # un enlace a mano manda sobre EvWeb
+        self.alm.enlazar_debito('73000', [])
+        self.assertEqual(self.tablero()[1]['73000']['confianza'], 'manual')
+
+    def test_que_lineas_faltan_leer(self):
+        todas = sorted({d['id_intervencion'] for d in DEBITOS}, key=int, reverse=True)
+        self.assertEqual(self.alm.faltan_linea(), todas)
+        self.alm.registrar_lineas([
+            {'id': '550000', 'eventos': self.linea('La intervención se refacturó - ID nueva: 567659')},
+            {'id': '571102', 'eventos': self.linea()}, {'id': '530000', 'eventos': self.linea()}])
+        self.assertEqual(self.alm.faltan_linea(), ['560001', '540000'])
+        # a la semana se vuelve a mirar la que no tenía refacturación, si el débito es del último año
+        lineas = self.alm.e['evweb_debitos']['lineas']
+        for i in ('550000', '571102', '530000'):
+            lineas[i]['leida'] = '2026-01-01T00:00:00'
+        self.alm.e['evweb_debitos']['debitos']['71000']['fecha_debito'] = '01/07/2020'  # débito viejo: no
+        self.assertEqual(self.alm.faltan_linea(), ['571102', '560001', '540000'])
+
     def test_una_refacturacion_debitada_entera_no_es_un_recupero(self):
         # el 73000 se refacturó en la 567659 (121.000, con IVA, cobrada); después le debitaron esa refacturación
         # entera: es lo que EvWeb marca «Refacturado» en el débito nuevo

@@ -240,7 +240,7 @@
   // el avance lo deja el lector en el almacenamiento: se ve aunque la lectura corra en otra pestaña
   const PROGRESO = 'nivoevweb.debitosProgreso';
   const verLectura = (e) => {
-    lecturaDebitos = e && /^(lista|detalle|refacturadas|matriculas)$/.test(e.etapa) && Date.now() - e.cuando < 90000 ? e : null;
+    lecturaDebitos = e && /^(lista|detalle|refacturadas|matriculas|lineas)$/.test(e.etapa) && Date.now() - e.cuando < 90000 ? e : null;
     pintarDebitos();
     if (e && e.etapa === 'listo') traer().catch(() => {});
   };

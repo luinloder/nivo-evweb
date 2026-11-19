@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NIVO → EvWeb",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "Rellena «Cargar intervención» de EvWeb con los casos que el robot leyó de NIVO, y sigue los débitos hasta que se cobran. No guarda nada en EvWeb: eso lo hacés vos.",
   "permissions": [
     "storage"

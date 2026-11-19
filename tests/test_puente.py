@@ -243,7 +243,14 @@ class Puente_(unittest.TestCase):
         filas = [{'id_debito': '74583', 'id_intervencion': '571102', 'fecha_debito': '23/10/2026', 'paciente': 'PEREZ ANA',
                   'fecha_intervencion': '20/08/2026', 'obra_social': 'OSEP - EFECTORES', 'importe': '23.383,00'}]
         s, r, _ = self.pedir('/evweb/debitos', 'POST', {'debitos': filas})
-        self.assertEqual((s, r['faltan_detalle']), (200, ['74583']))
+        self.assertEqual((s, r['faltan_detalle'], r['faltan_linea']), (200, ['74583'], ['571102']))
+        s, r, _ = self.pedir('/evweb/lineas', 'POST', {'lineas': [{'id': '571102', 'eventos': [
+            {'titulo': 'La intervención fue realizada por el profesional.', 'fecha': '20/08/2026 a las 08:00'}]}]})
+        self.assertEqual((s, r['guardadas']), (200, 1))
+        self.assertEqual(self.pedir('/evweb/debitos', 'POST', {'debitos': filas})[1]['faltan_linea'], [])
+        # la línea leída no nombra refacturación: lo que sigue la desmiente si EvWeb la nombra
+        self.pedir('/evweb/lineas', 'POST', {'lineas': [{'id': '571102', 'eventos': [
+            {'titulo': 'La intervención se refacturó - ID nueva: 590000', 'fecha': '01/10/2026 a las 10:00'}]}]})
         self.assertEqual(self.pedir('/evweb/debitos/detalle', 'POST', {'id_debito': '74583', 'motivo': 'EV SIN FIRMA - RELACIONADOS A ERRORES ADMINISTRATIVOS',
                                                                        'practicas': [], 'edad': '10'})[0], 200)
         self.assertEqual(self.pedir('/evweb/debitos/detalle', 'POST', {'id_debito': '1', 'motivo': 'x'})[0], 404)

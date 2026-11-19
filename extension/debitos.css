@@ -163,6 +163,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 32px 60px; }
 .acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .confianza { font-size: 11.5px; border-radius: 4px; padding: 0 5px; margin-left: 4px; background: #eef3fb; color: var(--acento-osc); }
 .confianza.probable { background: #fff6e0; color: #8a5a00; }
+.confianza.evweb { background: #e7f5e7; color: var(--bien-texto); }
 .mas { text-align: center; margin-top: 8px; }
 .vacio { color: var(--tinta-2); padding: 18px 0; }
 .sueltas { margin-top: 28px; }

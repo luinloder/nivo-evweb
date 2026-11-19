@@ -597,6 +597,54 @@ class Almacen:
         ev['leido']['refacturadas'] = ahora()
         self.guardar()
 
+    def faltan_linea(self) -> list[str]:
+        """Las intervenciones con débito cuya línea de tiempo de EvWeb hay que leer (desde la 0.5.7), las más nuevas
+        primero: las que nunca se leyeron, y las que no tenían refacturación si se leyeron hace más de una semana y
+        tienen un débito del último año (una refacturación puede llegar después; pasado un año, ya no). Una que ya
+        tiene su refacturación no se vuelve a leer."""
+        from . import debitos as deb
+        ev = self._ev_debitos()
+        lineas = ev.get('lineas') or {}
+        hace_una_semana = (dt.datetime.now() - dt.timedelta(days=7)).isoformat(timespec='seconds')
+        hace_un_anio = (dt.date.today() - dt.timedelta(days=365)).isoformat()
+        out = set()
+        for d in ev['debitos'].values():
+            i = str(d.get('id_intervencion') or '')
+            if not d.get('en_lista', True) or not i.isdigit():
+                continue
+            linea = lineas.get(i)
+            if linea is None:
+                out.add(i)
+            elif (not linea.get('nuevas') and (linea.get('leida') or '') < hace_una_semana
+                  and (deb.fecha_iso(d.get('fecha_debito')) or '') >= hace_un_anio):
+                out.add(i)
+        return sorted(out, key=int, reverse=True)
+
+    def registrar_lineas(self, lineas: list[dict]) -> int:
+        """La línea de tiempo de EvWeb de cada intervención (`/Timeline/Get`): [{'id': '459674', 'eventos': [{'titulo':
+        'La intervención se refacturó - ID nueva: 491124', 'fecha': '24/02/2026 a las 10:01'}, ...]}]. Se guardan los
+        eventos y las refacturaciones que nombra. Una línea sin eventos es una lectura fallida (toda intervención tiene
+        al menos «fue realizada»): no se guarda. Devuelve cuántas guardó."""
+        from . import debitos as deb
+        guardadas = self._ev_debitos().setdefault('lineas', {})
+        n = 0
+        for linea in lineas or []:
+            i = str((linea or {}).get('id') or '')
+            eventos = [{'titulo': str(e.get('titulo') or '')[:120], 'fecha': str(e.get('fecha') or '')[:30]}
+                       for e in (linea or {}).get('eventos') or [] if isinstance(e, dict) and e.get('titulo')][:40]
+            if not i.isdigit() or not eventos:
+                continue
+            nuevas = []
+            for e in eventos:
+                m = re.search(r'se refactur\w*\D*?(\d{4,})', deb.normalizar(e['titulo']))
+                if m and m.group(1) != i and m.group(1) not in nuevas:
+                    nuevas.append(m.group(1))
+            guardadas[i] = {'leida': ahora(), 'nuevas': nuevas, 'eventos': eventos}
+            n += 1
+        if n:
+            self.guardar()
+        return n
+
     def faltan_matricula(self) -> int:
         """Cuántas intervenciones (de un débito o refacturadas) todavía no se buscaron en el filtro de matrícula."""
         ev = self._ev_debitos()

@@ -2,7 +2,9 @@
 //   1. «Mis Débitos» (/MisDebitos): la tabla «Débitos por intervención» completa, con las marcas
 //      «Liquidado» y «Refacturado» de cada débito;
 //   2. las intervenciones refacturadas, y la matrícula de cada intervención si hay alguna nueva;
-//   3. el detalle de cada débito que el robot todavía no tiene (el motivo), de a uno.
+//   3. la línea de tiempo de cada intervención debitada que el robot pide (desde la 0.5.7): dice con qué
+//      intervención se refacturó;
+//   4. el detalle de cada débito que el robot todavía no tiene (el motivo), de a uno.
 // Todo con pedidos directos (fetch + DOMParser, sin marcos ni páginas dibujadas). Corre en una pestaña de
 // EvWeb, cada 6 horas o cuando se pide desde la pantalla «Débitos», y le pasa todo al robot (127.0.0.1)
 // por fondo.js.
@@ -45,7 +47,7 @@
   // (la pestaña se recargó o se cerró: pasó el 17/11 a los 3 débitos), otra la retoma. La que lee
   // anota que es la dueña, y si otra le toma la posta, se baja en el próximo débito.
   const MUERTA = 90 * 1000;
-  const leyendo = (p) => !!(p && /^(lista|detalle|refacturadas|matriculas)$/.test(p.etapa));
+  const leyendo = (p) => !!(p && /^(lista|detalle|refacturadas|matriculas|lineas)$/.test(p.etapa));
   async function otraLeyendo() {
     const p = (await chrome.storage.local.get(PROGRESO))[PROGRESO];
     return leyendo(p) && Date.now() - p.cuando < MUERTA;
@@ -300,6 +302,20 @@
     return { matriculas: salida, total };
   }
 
+  // ------------------------------------------------------------------ 5. la línea de tiempo de una intervención
+  // El botón «Línea de tiempo» de «Mi Facturación» (/Timeline/Get?id=<n.º>): cada evento con su fecha y hora
+  // (realizada, facturada, débito, liquidada, pago) y «La intervención se refacturó - ID nueva: <n.º>», el enlace
+  // exacto con la refacturación. Se leen de a una: con 4 a la vez, el 19/11, EvWeb tardó lo mismo (386 en 173 s,
+  // 0,45 s cada una), porque atiende de a un pedido por sesión, y de a una no le demora las páginas a Arturo.
+  const RUTA_LINEA = '/Timeline/Get';
+  const TANDA_LINEAS = 25;
+  async function leerLinea(id) {
+    const d = await pedir(`${RUTA_LINEA}?id=${encodeURIComponent(id)}`, null, true);
+    return [...d.querySelectorAll('li')]
+      .map((li) => ({ titulo: texto(li.querySelector('.timeline-title')), fecha: texto(li.querySelector('small')) }))
+      .filter((e) => e.titulo);
+  }
+
   // ------------------------------------------------------------------ todo junto
   // Orden: la lista, las refacturadas (con eso ya se ven los enlaces y los estados), la matrícula si hay
   // intervenciones nuevas, y el motivo de cada débito que todavía no lo tiene. Los detalles, de a uno (con dos
@@ -322,7 +338,7 @@
     try {
       avisar({ etapa: 'lista', texto: 'Leyendo «Mis Débitos»…' });
       const { filas } = await leerLista();
-      const { faltan_detalle: faltan, faltan_matricula: faltanMat1 } = await robot('debitosLista', { datos: { debitos: filas } });
+      const { faltan_detalle: faltan, faltan_matricula: faltanMat1, faltan_linea: faltanLinea = [] } = await robot('debitosLista', { datos: { debitos: filas } });
 
       avisar({ etapa: 'refacturadas', texto: 'Leyendo las intervenciones refacturadas…' });
       const refacturadas = await leerRefacturadas();
@@ -334,6 +350,25 @@
           const leidas = await leerMatriculas();
           if (leidas) await robot('matriculas', { datos: leidas });
         } catch (e) { /* sin matrícula esta vez: sigue con los motivos y la próxima vuelve a probar */ }
+      }
+
+      // la línea de tiempo de las intervenciones que pide el robot (la primera vez, las ~390: unos 3 minutos); se manda
+      // de a TANDA_LINEAS, así lo leído queda aunque se corte
+      if (faltanLinea.length) {
+        let hechas = 0;
+        let tanda = [];
+        const contarLineas = () => avisar({ etapa: 'lineas', texto: `Leyendo la línea de tiempo de cada intervención: ${hechas}/${faltanLinea.length}`, hechos: hechas, total: faltanLinea.length });
+        contarLineas();
+        for (const id of faltanLinea) {
+          if (!(await sigoSiendoDueno())) { cedida = true; break; }
+          const eventos = await leerLinea(id); // si se cerró la sesión, corta todo
+          if (eventos.length) tanda.push({ id, eventos });
+          hechas++;
+          if (tanda.length >= TANDA_LINEAS) { await robot('lineas', { datos: { lineas: tanda } }); tanda = []; }
+          contarLineas();
+        }
+        if (tanda.length) await robot('lineas', { datos: { lineas: tanda } });
+        if (cedida) return estado;
       }
 
       const porId = new Map(filas.map((f) => [f.id_debito, f]));

@@ -308,8 +308,9 @@
   }
   const boton = (texto, clase, fn) => { const b = h('button', { class: clase }, texto); b.addEventListener('click', () => accion(b, fn)); return b; };
 
-  const CONFIANZA = { segura: 'seguro', probable: 'probable', manual: 'a mano' };
+  const CONFIANZA = { evweb: 'EvWeb', segura: 'seguro', probable: 'probable', manual: 'a mano' };
   const CONFIANZA_TEXTO = {
+    evweb: 'Enlace de EvWeb: la línea de tiempo de la intervención dice que se refacturó en ésta.',
     segura: 'Enlace seguro: mismo paciente, fecha, obra social e importe (o importe con IVA).',
     probable: 'Enlace probable: mismo paciente y misma fecha de cirugía; revisalo.',
     manual: 'Enlace hecho a mano.',
@@ -336,7 +337,10 @@
       refact = h('li', { class: refs.every((r) => r.cobrada) ? 'trazo-lleno' : 'trazo-cortado' },
         h('span', { class: 'nodo n-refacturada', 'aria-hidden': 'true' }),
         h('b', {}, 'Refacturada', h('span', { class: `confianza ${x.confianza || ''}`, title: CONFIANZA_TEXTO[x.confianza] || '' }, CONFIANZA[x.confianza] || '')),
-        refs.map((r) => h('span', { class: 'dato' }, verEnEvweb(r.id), ` · ${pesos(importeDe(r.importe))}${r.facturada ? '' : ' · sin facturar'}`,
+        x.refacturada_el ? h('span', { class: 'dato' }, `el ${x.refacturada_el}`) : null,
+        refs.map((r) => h('span', { class: 'dato' }, verEnEvweb(r.id),
+          r.en_lista === false ? ' · todavía no figura entre las refacturadas'
+            : ` · ${pesos(importeDe(r.importe))}${r.facturada ? '' : ' · sin facturar'}`,
           r.debitado ? h('span', { class: 'cuidado' }, ` · debitada ${pesos(r.debitado)}`) : null)));
     } else if (x.estado === 'aceptado') {
       refact = h('li', {}, h('span', { class: 'nodo n-aceptado', 'aria-hidden': 'true' }),
@@ -499,19 +503,20 @@
   let ultimoProgreso = null;
   let ritmo = null;
   let esperaPedido = null;
-  const corriendo = () => ultimoProgreso && /^(lista|detalle|refacturadas|matriculas)$/.test(ultimoProgreso.etapa) && Date.now() - ultimoProgreso.cuando < 90000;
+  const corriendo = () => ultimoProgreso && /^(lista|detalle|refacturadas|matriculas|lineas)$/.test(ultimoProgreso.etapa) && Date.now() - ultimoProgreso.cuando < 90000;
 
   function mostrarProgreso(p) {
     const el = $('progreso');
     el.classList.remove('error');
     if (!p) { el.textContent = leidoTexto(); $('actualizar').disabled = false; return; }
     $('actualizar').disabled = corriendo();
-    if (p.etapa === 'detalle' && p.total) {
-      // el ritmo real de EvWeb (unos 0,3 s por débito desde la 0.5.0), medido desde que empezó esta tanda
-      if (!ritmo || p.hechos < ritmo.hechos) ritmo = { hechos: p.hechos, cuando: p.cuando };
-      const porDebito = p.hechos - ritmo.hechos >= 3 ? (p.cuando - ritmo.cuando) / 1000 / (p.hechos - ritmo.hechos) : 0.4;
-      const min = Math.ceil(((p.total - p.hechos) * porDebito) / 60);
-      el.textContent = `Leyendo el motivo de cada débito: ${p.hechos} de ${p.total} (falta ${min <= 1 ? 'menos de un minuto' : `unos ${min} minutos`}). Podés seguir usando EvWeb; si recargás o cerrás esa pestaña, la retoma otra.`;
+    if ((p.etapa === 'detalle' || p.etapa === 'lineas') && p.total) {
+      // el ritmo real de EvWeb (unos 0,4 s por pedido), medido desde que empezó esta etapa
+      if (!ritmo || ritmo.etapa !== p.etapa || p.hechos < ritmo.hechos) ritmo = { etapa: p.etapa, hechos: p.hechos, cuando: p.cuando };
+      const porPedido = p.hechos - ritmo.hechos >= 3 ? (p.cuando - ritmo.cuando) / 1000 / (p.hechos - ritmo.hechos) : 0.45;
+      const min = Math.ceil(((p.total - p.hechos) * porPedido) / 60);
+      const que = p.etapa === 'lineas' ? 'la línea de tiempo de cada intervención' : 'el motivo de cada débito';
+      el.textContent = `Leyendo ${que}: ${p.hechos} de ${p.total} (falta ${min <= 1 ? 'menos de un minuto' : `unos ${min} minutos`}). Podés seguir usando EvWeb; si recargás o cerrás esa pestaña, la retoma otra.`;
     } else if (p.etapa === 'error') {
       el.classList.add('error');
       el.textContent = `No pude leer EvWeb: ${p.texto}`;
