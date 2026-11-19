@@ -146,7 +146,31 @@
         botonAccion('Cargar en EvWeb', 'primario', async () => {
           await chrome.storage.local.set({ [CLAVE_ABRIR]: { id: c.id, cuando: Date.now() } });
           await ir('agregar');
-        })));
+        }),
+        botonDescartar(c)));
+  }
+
+  // Descartar una propuesta de carga: o no se factura por AMA (queda en el historial, como «Ignorar» en Telegram)
+  // o era una prueba y se borra del todo (el caso y sus PDF).
+  function botonDescartar(c) {
+    const b = h('button', { class: 'secundario', title: 'No cargar este caso' }, '🗑 Descartar');
+    b.addEventListener('click', () => {
+      const fila = b.parentElement;
+      const pregunta = h('div', { class: 'descartar' },
+        h('div', { class: 'tenue' }, '¿Qué hacemos con este caso?'),
+        h('div', { class: 'acciones' },
+          botonAccion('No se factura por AMA', 'secundario', async () => {
+            await robot('ignorar', { id: c.id });
+            await mostrar();
+          }),
+          botonAccion('Borrar: era una prueba', 'secundario', async () => {
+            await robot('borrar', { id: c.id });
+            await mostrar();
+          }),
+          botonAccion('Cancelar', 'secundario', async () => { pregunta.replaceWith(fila); })));
+      fila.replaceWith(pregunta);
+    });
+    return b;
   }
 
   function estadoDocumentacion(d) {

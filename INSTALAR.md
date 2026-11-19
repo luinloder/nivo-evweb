@@ -66,6 +66,8 @@ siguiendo AGENTS.md»*. Te va a guiar por estos mismos pasos. Los secretos (el t
   - Vos revisás y tocás «Finalizar»: el robot nunca envía nada por su cuenta.
   - Si el caso trae preanestésico, agrega la EV (evaluación anestesiológica).
   - Las prácticas que cargás a mano las aprende para la próxima.
+- **«🗑 Descartar»**, en cada caso para cargar: elegís «No se factura por AMA» (queda en el historial) o «Borrar:
+  era una prueba» (se borran el caso y sus PDF).
 - **El botón 💸 Débitos** te muestra cada débito de la cirugía al cobro.
 - **La documentación faltante:**
   - **Por Telegram:** los lunes te llega el listado de los casos a los que les falta documentación (protocolo

@@ -164,6 +164,30 @@ class Puente_(unittest.TestCase):
             p.parar()
             self.p, self.puerto = viejo, puerto_viejo
 
+    def test_descartar_no_se_factura(self):
+        s, r, _ = self.pedir(f'/casos/{self.id}/ignorar', 'POST', {})
+        self.assertEqual((s, self.alm.casos[self.cid]['estado']), (200, 'ignorado'))
+        self.assertEqual(self.cargados, [self.cid])  # la tarjeta de Telegram se actualiza
+        self.assertEqual(self.pedir('/tablero')[1]['para_cargar'], [])
+
+    def test_borrar_un_caso_de_prueba_y_que_pueda_volver(self):
+        pdfs = {d['archivo'] for d in self.alm.casos[self.cid]['documentos']}
+        s, r, _ = self.pedir(f'/casos/{self.id}/borrar', 'POST', {})
+        self.assertEqual(s, 200)
+        self.assertNotIn(self.cid, self.alm.casos)
+        for archivo in pdfs:
+            self.assertFalse((self.alm.carpeta / 'pdfs' / archivo).exists())  # sin PDF con datos del paciente
+        self.assertEqual(self.pedir('/tablero')[1]['para_cargar'], [])
+        # el mismo PDF exportado de nuevo vuelve a entrar
+        self.alm.ingresar_pdf(pdf_protocolo(), 'proto.pdf', 'prueba')
+        self.assertIn(self.cid, self.alm.casos)
+
+    def test_no_se_borra_lo_que_ya_esta_en_evweb(self):
+        self.alm.cambiar_estado(self.cid, 'cargado')
+        s, r, _ = self.pedir(f'/casos/{self.id}/borrar', 'POST', {})
+        self.assertEqual(s, 409)
+        self.assertIn(self.cid, self.alm.casos)
+
     def test_el_listado_de_faltantes_para_el_panel(self):
         s, r, _ = self.pedir('/faltantes')
         self.assertEqual((s, r['cantidad']), (200, 1))

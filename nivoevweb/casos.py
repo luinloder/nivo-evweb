@@ -233,6 +233,23 @@ class Almacen:
         caso['actualizado'] = ahora()
         self.guardar()
 
+    def borrar_caso(self, cid: str) -> dict | None:
+        """Saca un caso del todo (uno de prueba o de muestra): el caso, sus PDF y el registro de esos PDF como
+        procesados, así el mismo PDF exportado de nuevo vuelve a entrar. Los PDF que use otro caso se quedan.
+        Devuelve el caso borrado (para avisar en Telegram) o None si no estaba."""
+        caso = self.casos.pop(cid, None)
+        if caso is None:
+            return None
+        propios = {d['archivo'] for d in caso['documentos']}
+        en_uso = ({d['archivo'] for c in self.casos.values() for d in c['documentos']}
+                  | {s['archivo'] for s in self.e['sueltos']}
+                  | {a['archivo'] for a in self.e['telegram'].get('adjuntos', {}).values()})
+        for archivo in propios - en_uso:
+            (self.carpeta / 'pdfs' / archivo).unlink(missing_ok=True)
+            self.e['procesados'].pop(Path(archivo).stem, None)
+        self.guardar()
+        return caso
+
     def cambiar_estado(self, cid: str, estado: str):
         self.casos[cid]['estado'] = estado
         self.casos[cid]['actualizado'] = ahora()

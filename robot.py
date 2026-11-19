@@ -597,6 +597,12 @@ class Robot:
         self.sin_enviar(chat, recordatorio=True)
 
     # --------------------------------------------------------------- bucle
+    def al_borrar(self, caso: dict):
+        """Se borró un caso desde el panel de EvWeb (era una prueba): su tarjeta de Telegram lo dice."""
+        chat = self.tg.get('chat_id')
+        if self.bot and chat and caso and caso.get('mensaje_id'):
+            self.bot.editar(chat, caso['mensaje_id'], '🗑 <i>Caso borrado desde EvWeb (era una prueba).</i>')
+
     def al_cargar(self, cid: str):
         """La extensión avisa que el caso quedó guardado en EvWeb: se actualiza la tarjeta."""
         self.publicar(cid)
@@ -610,7 +616,7 @@ class Robot:
         clave = config.clave_puente()
         avisar_si_tarda('la clave del puente', t0)
         Puente(self.alm, self.cerrojo, clave, int(self.cfg['puerto_puente']),
-               al_cargar=self.al_cargar, al_listado=self.reintentar_adjuntos).arrancar()
+               al_cargar=self.al_cargar, al_listado=self.reintentar_adjuntos, al_borrar=self.al_borrar).arrancar()
         ultimo: dict = {}
         ultima_limpieza = 0.0
         espera_error = 5

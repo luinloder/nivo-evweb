@@ -185,10 +185,11 @@ class Puente:
     """Corre en un hilo aparte. `cerrojo` es el mismo que usa el robot para el estado."""
 
     def __init__(self, alm: Almacen, cerrojo: threading.RLock, clave: str, puerto: int,
-                 al_cargar=None, al_listado=None):
+                 al_cargar=None, al_listado=None, al_borrar=None):
         self.alm, self.cerrojo, self.clave, self.puerto = alm, cerrojo, clave, puerto
         self.al_cargar = al_cargar or (lambda cid: None)
         self.al_listado = al_listado or (lambda: None)
+        self.al_borrar = al_borrar or (lambda caso: None)
         self.servidor: ThreadingHTTPServer | None = None
 
     def arrancar(self) -> bool:
@@ -330,6 +331,26 @@ class Puente:
             if metodo == 'POST' and len(partes) == 3 and partes[2] == 'subidos':
                 n = self.alm.marcar_subidos(cid, (cuerpo or {}).get('nombres') or [])
                 return 200, {'ok': True, 'marcados': n, 'documentacion': self.alm.documentacion(cid)}
+            if metodo == 'POST' and len(partes) == 3 and partes[2] == 'ignorar':
+                # «No se factura por AMA»: lo mismo que «🗑 Ignorar» en Telegram (queda en el historial)
+                self.alm.cambiar_estado(cid, 'ignorado')
+                log.info('puente: caso %s descartado (no se factura por AMA)', corto(cid))
+                try:
+                    self.al_cargar(cid)
+                except Exception:
+                    log.exception('puente: no pude avisar por Telegram')
+                return 200, {'ok': True}
+            if metodo == 'POST' and len(partes) == 3 and partes[2] == 'borrar':
+                # «Borrar: era una prueba»: sólo para lo que todavía no se cargó en EvWeb
+                if self.alm.casos[cid]['estado'] not in ESTADOS_PENDIENTES:
+                    return 409, {'error': 'Sólo se borra lo que todavía no se cargó en EvWeb'}
+                caso = self.alm.borrar_caso(cid)
+                log.info('puente: caso %s borrado (era una prueba)', corto(cid))
+                try:
+                    self.al_borrar(caso)
+                except Exception:
+                    log.exception('puente: no pude avisar por Telegram')
+                return 200, {'ok': True}
             if metodo == 'POST' and len(partes) == 3 and partes[2] == 'enviado':
                 self.alm.cambiar_estado(cid, 'enviado')
                 log.info('puente: caso %s enviado a la asociación', corto(cid))
