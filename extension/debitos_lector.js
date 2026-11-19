@@ -305,8 +305,8 @@
   // ------------------------------------------------------------------ 5. la línea de tiempo de una intervención
   // El botón «Línea de tiempo» de «Mi Facturación» (/Timeline/Get?id=<n.º>): cada evento con su fecha y hora
   // (realizada, facturada, débito, liquidada, pago) y «La intervención se refacturó - ID nueva: <n.º>», el enlace
-  // exacto con la refacturación. Se leen de a una: con 4 a la vez, el 19/11, EvWeb tardó lo mismo (386 en 173 s,
-  // 0,45 s cada una), porque atiende de a un pedido por sesión, y de a una no le demora las páginas a Arturo.
+  // exacto con la refacturación. Se leen de a una, así no le demoran las páginas a Arturo. Desde la extensión, el
+  // 19/11, fueron 386 en 27 s; la prueba desde la consola, con 4 a la vez, había tardado 173 s.
   const RUTA_LINEA = '/Timeline/Get';
   const TANDA_LINEAS = 25;
   async function leerLinea(id) {
@@ -352,7 +352,7 @@
         } catch (e) { /* sin matrícula esta vez: sigue con los motivos y la próxima vuelve a probar */ }
       }
 
-      // la línea de tiempo de las intervenciones que pide el robot (la primera vez, las ~390: unos 3 minutos); se manda
+      // la línea de tiempo de las intervenciones que pide el robot (la primera vez, las ~390: medio minuto); se manda
       // de a TANDA_LINEAS, así lo leído queda aunque se corte
       if (faltanLinea.length) {
         let hechas = 0;

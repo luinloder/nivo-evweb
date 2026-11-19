@@ -109,7 +109,8 @@ dibujadas. Orden de lectura:
 - la matrícula, sólo si hay intervenciones nuevas;
 - la línea de tiempo de cada intervención debitada que el robot pide (0.5.7): un GET a `/Timeline/Get?id=<n.º>`, el
   botón «Línea de tiempo» de «Mi Facturación». Trae cada evento con fecha (realizada, facturada, débito, liquidada,
-  pago) y «La intervención se refacturó - ID nueva: <n.º>». La primera vez son unas 390, de a una: unos 3 minutos.
+  pago) y «La intervención se refacturó - ID nueva: <n.º>». La primera vez son unas 390, de a una: el 19/11, 386 en
+  27 s.
   Después, sólo las nuevas, y una vez por semana las que no tenían refacturación y tienen un débito del último año;
 - el detalle de cada débito que el robot todavía no tiene: un GET a `/MisDebitos/Detalle` por n.º de intervención y
   de débito, leído por sus rótulos («Motivo principal», «Dictamen auditoría», «Paciente», «Total debitado»…).

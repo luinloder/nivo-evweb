@@ -511,9 +511,9 @@
     if (!p) { el.textContent = leidoTexto(); $('actualizar').disabled = false; return; }
     $('actualizar').disabled = corriendo();
     if ((p.etapa === 'detalle' || p.etapa === 'lineas') && p.total) {
-      // el ritmo real de EvWeb (unos 0,4 s por pedido), medido desde que empezó esta etapa
+      // el ritmo real de EvWeb, medido desde que empezó esta etapa (el 19/11: 0,07 s por línea, 0,4 s por detalle)
       if (!ritmo || ritmo.etapa !== p.etapa || p.hechos < ritmo.hechos) ritmo = { etapa: p.etapa, hechos: p.hechos, cuando: p.cuando };
-      const porPedido = p.hechos - ritmo.hechos >= 3 ? (p.cuando - ritmo.cuando) / 1000 / (p.hechos - ritmo.hechos) : 0.45;
+      const porPedido = p.hechos - ritmo.hechos >= 3 ? (p.cuando - ritmo.cuando) / 1000 / (p.hechos - ritmo.hechos) : (p.etapa === 'lineas' ? 0.1 : 0.4);
       const min = Math.ceil(((p.total - p.hechos) * porPedido) / 60);
       const que = p.etapa === 'lineas' ? 'la línea de tiempo de cada intervención' : 'el motivo de cada débito';
       el.textContent = `Leyendo ${que}: ${p.hechos} de ${p.total} (falta ${min <= 1 ? 'menos de un minuto' : `unos ${min} minutos`}). Podés seguir usando EvWeb; si recargás o cerrás esa pestaña, la retoma otra.`;
