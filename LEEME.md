@@ -44,7 +44,9 @@ toma al volver: los mails esperan en la casilla.
 ## Arranque con Windows
 
 `.\instalar_inicio.ps1` crea la tarea **«Robot NIVO EvWeb»** en el Programador de tareas, sólo para tu usuario. Arranca
-el robot sin ventana (`pythonw`) al iniciar sesión y lo reinicia si se cae (hasta 5 veces, cada 1 minuto). Si se corta
+el robot sin ventana (`python.exe` dentro de `conhost --headless`; hasta el 02/12/2026 era `pythonw.exe`, que el
+Control de aplicaciones de Windows empezó a bloquear) al iniciar sesión y lo reinicia si se cae (hasta 5 veces, cada
+1 minuto). `python -m nivoevweb.arranque reiniciar` confirma que el puente responda antes de decir que arrancó. Si se corta
 la conexión, el robot reintenta solo.
 
 | Para… | Hacé |

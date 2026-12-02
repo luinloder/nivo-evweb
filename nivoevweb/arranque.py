@@ -23,9 +23,26 @@ ES_MAC = sys.platform == 'darwin'
 
 
 def python_del_paquete() -> Path:
+    """En Windows, python.exe: la tarea lo corre sin ventana dentro de `conhost --headless` (instalar_inicio.ps1).
+    pythonw.exe lo empezó a bloquear el Control de aplicaciones de Windows el 02/12/2026."""
     if os.name == 'nt':
-        return REPO / '.venv' / 'Scripts' / 'pythonw.exe'
+        return REPO / '.venv' / 'Scripts' / 'python.exe'
     return REPO / '.venv' / 'bin' / 'python'
+
+
+def robot_responde(espera: float = 15.0) -> bool:
+    """Si el puente del robot (127.0.0.1) acepta conexiones, esperando hasta `espera` segundos a que arranque."""
+    import socket
+    puerto = int(config.cargar().get('puerto_puente', 8765))
+    hasta = time.monotonic() + espera
+    while True:
+        try:
+            with socket.create_connection(('127.0.0.1', puerto), timeout=1):
+                return True
+        except OSError:
+            if time.monotonic() >= hasta:
+                return False
+            time.sleep(0.5)
 
 
 def ruta_plist() -> Path:
@@ -102,19 +119,30 @@ def quitar() -> str:
 
 
 def reiniciar() -> bool:
-    """Para el robot y lo vuelve a arrancar (para que tome la configuración nueva). False si no hay arranque."""
+    """Para el robot y lo vuelve a arrancar (para que tome la configuración nueva). False si no hay arranque, o si
+    después de arrancarlo el puente no responde: el 02/12/2026 la tarea «arrancó» pero Windows la rechazó
+    (0x800710E0, pythonw.exe bloqueado) y hasta ahí esto decía «Robot reiniciado»."""
     if not instalado():
         return False
     if os.name == 'nt':
-        # parar, esperar a que pare de verdad y arrancar: un Start pegado al Stop a veces no arranca (17/11/2026)
+        # parar, esperar a que pare de verdad y arrancar: un Start pegado al Stop a veces no arranca (17/11/2026).
+        # Además se para cualquier robot de esta carpeta que haya quedado suelto (uno arrancado a mano, o el Python
+        # de una tarea parada): si no, el nuevo encuentra el candado tomado y se va.
+        robot = str(REPO / 'robot.py').replace("'", "''")
         orden = (f"Stop-ScheduledTask -TaskName '{TAREA}';"
                  f" for ($i = 0; $i -lt 40 -and (Get-ScheduledTask -TaskName '{TAREA}').State -eq 'Running'; $i++)"
                  " { Start-Sleep -Milliseconds 250 };"
+                 " Get-CimInstance Win32_Process -Filter \"Name='python.exe' or Name='pythonw.exe'\" |"
+                 f" Where-Object {{ $_.CommandLine -like '*{robot}*' }} |"
+                 " ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue };"
+                 " Start-Sleep -Milliseconds 500;"
                  f" Start-ScheduledTask -TaskName '{TAREA}'; 'ok'")
-        return 'ok' in (_ps(orden).stdout or '')
+        if 'ok' not in (_ps(orden).stdout or ''):
+            return False
+        return robot_responde()
     r = subprocess.run(['launchctl', 'kickstart', '-k', f'{_dominio()}/{ETIQUETA}'], capture_output=True)
     time.sleep(1)
-    return r.returncode == 0
+    return r.returncode == 0 and robot_responde()
 
 
 def main():
@@ -126,7 +154,11 @@ def main():
     elif orden == 'quitar':
         print(quitar())
     elif orden == 'reiniciar':
-        print('Robot reiniciado.' if reiniciar() else 'No hay arranque automático: arrancalo a mano.')
+        if not instalado():
+            print('No hay arranque automático: arrancalo a mano.')
+        else:
+            print('Robot reiniciado.' if reiniciar() else
+                  'No pude volver a arrancar el robot: el puente no responde. Mirá «uv run python verificar.py».')
     else:
         print('Arranque automático:', 'instalado' if instalado() else 'no instalado')
 
