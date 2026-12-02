@@ -1,26 +1,36 @@
-"""El listado de la documentación faltante: qué entra, el CSV para Excel, el comando /faltantes y el reporte semanal."""
-import csv
+"""El listado de la documentación faltante: qué entra, el Excel con formato, el comando /faltantes y el reporte semanal."""
 import datetime as dt
 import io
+import re
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import robot as rb  # noqa: E402
-from nivoevweb import config, faltantes, tarjeta  # noqa: E402
+from nivoevweb import config, faltantes, tarjeta, xlsx  # noqa: E402
 from nivoevweb.casos import Almacen  # noqa: E402
 from test_dialogo import CHAT, BotFalso, msg  # noqa: E402
 from test_robot import pdf_pre, pdf_protocolo  # noqa: E402
 
+F = faltantes
 
-def leer_csv(datos: bytes) -> list[dict]:
-    texto = datos.decode('utf-8')
-    assert texto.startswith('﻿'), 'sin BOM, Excel lo abre con las tildes rotas'
-    return list(csv.DictReader(io.StringIO(texto[1:]), delimiter=';'))
+
+def hoja(datos: bytes) -> str:
+    """El XML de la hoja. Antes, comprueba que el .xlsx sea un zip con todas sus partes bien formadas."""
+    with zipfile.ZipFile(io.BytesIO(datos)) as z:
+        nombres = set(z.namelist())
+        for parte in ('[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels',
+                      'xl/styles.xml', 'xl/worksheets/sheet1.xml'):
+            assert parte in nombres, parte
+        for n in nombres:
+            ET.fromstring(z.read(n))  # cada parte es XML bien formado
+        return z.read('xl/worksheets/sheet1.xml').decode('utf-8')
 
 
 class Listado(unittest.TestCase):
@@ -35,46 +45,86 @@ class Listado(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_un_caso_de_osep_sin_pq_ni_sisao(self):
-        filas = faltantes.filas(self.alm)
+        filas = F.filas(self.alm)
         self.assertEqual(len(filas), 1)
         f = filas[0]
         self.assertEqual(f['Falta'], 'protocolo quirúrgico, SISAO, n.º de autorización')
-        self.assertEqual((f['Pre'], f['Protocolo'], f['PQ'], f['SISAO']), ('Sí', 'Sí', 'No', 'No'))
-        self.assertEqual(f['Estado'], 'Sin cargar en EvWeb')
+        self.assertEqual(f['Qué falta'], 'Protocolo quirúrgico · SISAO · N.º de autorización')
+        self.assertEqual(f['docs'], {'Preanestésico': F.ESTA, 'Protocolo anestésico': F.ESTA, 'Post': F.NO_HACE_FALTA,
+                                     'Protocolo quirúrgico': F.FALTA, 'SISAO': F.FALTA, 'Autorización': F.FALTA})
         self.assertIn('Juana', f['Paciente'])
+        self.assertIsInstance(f['fecha'], dt.date)
+
+    def test_lo_que_falta_subir_a_evweb(self):
+        self.alm.cambiar_estado(self.cid, 'cargado')  # en EvWeb, con los PDF sin subir
+        f = F.filas(self.alm)[0]
+        self.assertEqual((f['docs']['Preanestésico'], f['docs']['Protocolo anestésico']), (F.SUBIR, F.SUBIR))
+        self.assertTrue(f['Qué falta'].endswith('Subir a EvWeb: preanestésico, protocolo anestésico'))
+
+    def test_el_excel_trae_solo_fecha_paciente_y_documentos(self):
+        texto = hoja(F.xlsx_de(F.filas(self.alm)))
+        for columna in ['Fecha', 'Días', 'Paciente', 'Qué falta'] + F.COLUMNAS_DOC:
+            self.assertIn(f'>{columna}<', texto)
+        v = self.alm.vista(self.cid)
+        fuera = ['Obra social', 'Práctica', 'Institución', '$'] + [v[c] for c in ('obra_social', 'practica', 'institucion')
+                                                                    if v.get(c)]
+        self.assertGreater(len(fuera), 4)  # el caso de prueba trae obra social, práctica o institución
+        datos = re.search(r'<row r="5".*?</row><row r="6".*?</row>', texto).group(0)  # los títulos y la fila del caso
+        for x in fuera:
+            self.assertNotIn(x, datos)
+        self.assertIn('state="frozen"', texto)
+        self.assertIn('<autoFilter ref="A5:J6"/>', texto)
+        self.assertTrue(F.nombre_archivo().endswith('.xlsx'))
 
     def test_sin_dni_ni_afiliado_y_con_iniciales_si_se_pide(self):
-        datos = faltantes.csv_de(faltantes.filas(self.alm, con_nombre=False))
-        texto = datos.decode('utf-8')
+        texto = hoja(F.xlsx_de(F.filas(self.alm, con_nombre=False)))
         for prohibido in ('30111222', '998877', 'Juana'):
             self.assertNotIn(prohibido, texto)
-        self.assertEqual(leer_csv(datos)[0]['Paciente'], 'J. A. P. G.')
-
-    def test_el_csv_abre_en_excel(self):
-        filas = leer_csv(faltantes.csv_de(faltantes.filas(self.alm)))
-        self.assertEqual(list(filas[0].keys()), faltantes.COLUMNAS)
-        self.assertTrue(faltantes.nombre_archivo().endswith('.csv'))
+        self.assertIn('J. A. P. G.', texto)
 
     def test_completo_no_entra(self):
         self.alm.agregar_extra(self.cid, 'quirurgico', pdf_protocolo(), 'telegram')
         self.alm.agregar_extra(self.cid, 'sisao', pdf_pre(), 'telegram')
         self.alm.corregir(self.cid, 'autorizacion', '123456')
-        self.assertEqual(faltantes.filas(self.alm), [])
-        self.assertIn('No hay casos', faltantes.resumen([]))
+        self.assertEqual(F.filas(self.alm), [])
+        self.assertIn('No hay casos', F.resumen([]))
+        self.assertIn('No hay casos', hoja(F.xlsx_de([])))
 
     def test_las_cargadas_a_mano_entran_sin_datos(self):
         self.alm.registrar_listado([{'id': '700001', 'fecha': '10/11/2026', 'paciente': 'Otro Paciente',
                                      'obra_social': 'OSDE', 'estado': 'SIN ENVIAR'}])
-        filas = faltantes.filas(self.alm)
-        a_mano = [f for f in filas if f['N.º EvWeb'] == '700001']
+        filas = F.filas(self.alm)
+        a_mano = [f for f in filas if f['evweb_id'] == '700001']
         self.assertEqual(len(a_mano), 1)
-        self.assertTrue(a_mano[0]['Falta'].startswith('no sé'))
-        self.assertIn('cargada a mano', faltantes.resumen(filas))
+        self.assertTrue(a_mano[0]['a_mano'])
+        self.assertEqual(set(a_mano[0]['docs'].values()), {F.NO_SE})
+        self.assertIn('cargada a mano', F.resumen(filas))
+        hoja(F.xlsx_de(filas))
 
     def test_lo_mas_viejo_primero(self):
         self.alm.registrar_listado([{'id': '700001', 'fecha': '01/01/2020', 'paciente': 'Muy Viejo',
                                      'obra_social': 'OSDE', 'estado': 'SIN ENVIAR'}])
-        self.assertEqual(faltantes.filas(self.alm)[0]['N.º EvWeb'], '700001')
+        self.assertEqual(F.filas(self.alm)[0]['evweb_id'], '700001')
+
+
+class Xlsx(unittest.TestCase):
+    def test_columnas_fechas_y_caracteres(self):
+        self.assertEqual([xlsx.columna(n) for n in (1, 10, 26, 27, 28)], ['A', 'J', 'Z', 'AA', 'AB'])
+        libro = xlsx.Libro('Prueba')
+        libro.celda(1, 1, dt.date(2026, 12, 2), formato='dd/mm/yyyy')
+        libro.celda(1, 2, 'con <menor> & control \x07')
+        libro.celda(1, 3, 41)
+        texto = hoja(libro.bytes())
+        self.assertIn('<v>46358</v>', texto)  # el número de serie de Excel para el 02/12/2026
+        self.assertIn('con &lt;menor&gt; &amp; control ', texto)
+        self.assertIn('<v>41</v>', texto)
+
+    def test_los_estilos_no_se_repiten(self):
+        libro = xlsx.Libro('Prueba')
+        a = libro.estilos.indice(negrita=True, fondo='FDE2E1')
+        b = libro.estilos.indice(negrita=True, fondo='#fde2e1')
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, libro.estilos.indice(negrita=False, fondo='FDE2E1'))
 
 
 class BotConArchivos(BotFalso):
@@ -83,7 +133,7 @@ class BotConArchivos(BotFalso):
         self.documentos = []
 
     def enviar_documento(self, chat, nombre, datos, texto='', tipo='text/csv'):
-        self.documentos.append((chat, nombre, datos, texto))
+        self.documentos.append((chat, nombre, datos, texto, tipo))
         return {'message_id': 1}
 
 
@@ -103,14 +153,15 @@ class Telegram(unittest.TestCase):
         tarjeta.NOMBRE_EN_TELEGRAM = False
         self.tmp.cleanup()
 
-    def test_faltantes_manda_el_listado(self):
+    def test_faltantes_manda_el_excel(self):
         self.r.alm.ingresar_pdf(pdf_protocolo(), 'p.pdf', 'prueba')
         self.r.atender(msg('/faltantes'))
-        chat, nombre, datos, texto = self.r.bot.documentos[-1]
+        chat, nombre, datos, texto, tipo = self.r.bot.documentos[-1]
         self.assertEqual(chat, CHAT)
-        self.assertTrue(nombre.endswith('.csv'))
+        self.assertTrue(nombre.endswith('.xlsx'))
+        self.assertEqual(tipo, F.MIME)
         self.assertIn('Documentación faltante: 1 caso', texto)
-        self.assertNotIn('Juana', datos.decode('utf-8'))  # en Telegram, iniciales salvo que se prenda el nombre
+        self.assertNotIn('Juana', hoja(datos))  # en Telegram, iniciales salvo que se prenda el nombre
 
     def test_sin_faltantes_contesta_sin_archivo(self):
         self.r.atender(msg('/faltantes'))

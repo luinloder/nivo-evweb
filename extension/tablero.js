@@ -316,12 +316,15 @@
     return b;
   }
 
-  // El listado de los casos con documentación faltante, como CSV para Excel (lo arma el robot)
+  // El listado de los casos con documentación faltante, en Excel con formato (lo arma el robot; llega en base64).
+  // Un robot anterior a la 0.5.8 todavía manda CSV.
   async function bajarFaltantes() {
     const r = await robot('faltantes');
     if (!r.cantidad) throw new Error('No hay casos con documentación faltante');
+    const contenido = r.xlsx ? Uint8Array.from(atob(r.xlsx), (c) => c.charCodeAt(0)) : r.csv;
+    const tipo = r.xlsx ? (r.tipo || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') : 'text/csv;charset=utf-8';
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
+    a.href = URL.createObjectURL(new Blob([contenido], { type: tipo }));
     a.download = r.nombre;
     document.body.appendChild(a);
     a.click();

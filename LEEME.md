@@ -14,8 +14,10 @@ Diseño y contexto: `Barad-dur/40 - Educación Médica/AMA Mendoza/Facturación 
 > obliga a instalar `onnxruntime` y otros paquetes que el robot no usa.
 
 > **Documentación faltante (0.5.4):** `nivoevweb/faltantes.py` arma el listado de los casos no enviados a los que les
-> falta algo (reglas de `Almacen.documentacion`), más las cargadas a mano sin enviar. Es un CSV con «;» y BOM para
-> Excel, sin DNI ni afiliado. Llega por Telegram los lunes desde `hora_recordatorio` (el día lo cambia
+> falta algo (reglas de `Almacen.documentacion`), más las cargadas a mano sin enviar. Desde la 0.5.8 es un Excel con
+> formato (`nivoevweb/xlsx.py`, sin librerías): fecha, días, paciente, qué falta y una columna coloreada por
+> documento; sin obra social, práctica ni importes, y sin DNI ni afiliado. Llega por Telegram los lunes desde
+> `hora_recordatorio` (el día lo cambia
 > `dia_reporte_faltantes`, 0 = lunes) y con `/faltantes`. Sale también del botón del panel NIVO (`GET /faltantes`).
 
 ## Ponerlo en marcha (una sola vez)

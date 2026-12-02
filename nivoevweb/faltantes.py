@@ -1,4 +1,4 @@
-"""El listado de casos a los que les falta documentación para enviar a la asociación, para bajar y abrir en Excel.
+"""El listado de casos a los que les falta documentación para enviar a la asociación, en Excel con formato.
 
 Qué entra:
 - los casos que todavía no se enviaron (sin cargar en EvWeb, o cargados y sin enviar) a los que les falta algo según
@@ -6,30 +6,42 @@ Qué entra:
   número de autorización), o con documentos que llegaron y falta subir a EvWeb;
 - las intervenciones «SIN ENVIAR» de EvWeb cargadas a mano: de esas el robot no sabe qué documentación tienen.
 
-Sin DNI ni afiliado. El nombre del paciente va si quien pide lo puede ver (en Telegram, según «nombre_en_telegram»).
-El archivo es CSV con «;» y UTF-8 con BOM: así lo abre Excel en castellano con un doble clic.
+Qué muestra (pedido de Arturo, 02/12/2026: «sin valores de procedimientos, solo fecha, persona, documentos que faltan.
+Pero que tenga formato, colores»): la fecha, los días que pasaron, el paciente, qué falta en palabras y una columna
+por documento, coloreada. Nada de obra social, práctica ni importes; sin DNI ni afiliado. El nombre del paciente va
+si quien pide lo puede ver (en Telegram, según «nombre_en_telegram»).
 """
 from __future__ import annotations
 
-import csv
 import datetime as dt
-import io
 
 from . import tarjeta
+from .casos import clave_texto
+from .xlsx import Libro, columna
 
 ESTADO = {'nuevo': 'Sin cargar en EvWeb', 'listo': 'Sin cargar en EvWeb', 'cargado': 'En EvWeb, sin enviar'}
-DOCUMENTOS = [('preanestesico', 'Pre'), ('protocolo', 'Protocolo'), ('post', 'Post'), ('quirurgico', 'PQ'),
-              ('sisao', 'SISAO')]
-COLUMNAS = (['Fecha', 'Días', 'Paciente', 'Obra social', 'Institución', 'Práctica', 'Estado', 'N.º EvWeb', 'Falta',
-             'Falta subir a EvWeb'] + [nombre for _, nombre in DOCUMENTOS] + ['Autorización'])
+# los documentos, en el orden de las columnas
+DOCUMENTOS = [('preanestesico', 'Preanestésico'), ('protocolo', 'Protocolo anestésico'), ('post', 'Post'),
+              ('quirurgico', 'Protocolo quirúrgico'), ('sisao', 'SISAO')]
+NOMBRE_DOC = dict(DOCUMENTOS)
+AUTORIZACION = 'Autorización'
+COLUMNAS_DOC = [nombre for _, nombre in DOCUMENTOS] + [AUTORIZACION]
+
+# el estado de cada documento en un caso
+FALTA, SUBIR, ESTA, NO_HACE_FALTA, NO_SE = 'falta', 'subir', 'esta', 'no', '?'
+ROTULO = {FALTA: 'Falta', SUBIR: 'Subir', ESTA: '✓', NO_HACE_FALTA: '—', NO_SE: '?'}
 
 
-def _fecha(iso: str | None) -> tuple[str, int | None]:
+def _fecha(iso: str | None) -> tuple[dt.date | None, str, int | None]:
     try:
         f = dt.date.fromisoformat(iso or '')
     except ValueError:
-        return iso or '', None
-    return f.strftime('%d/%m/%Y'), (dt.date.today() - f).days
+        return None, iso or '', None
+    return f, f.strftime('%d/%m/%Y'), (dt.date.today() - f).days
+
+
+def _con_mayuscula(s: str) -> str:
+    return s[:1].upper() + s[1:]
 
 
 def filas(alm, con_nombre: bool = True) -> list[dict]:
@@ -42,44 +54,147 @@ def filas(alm, con_nombre: bool = True) -> list[dict]:
             continue  # completa: está lista para enviar
         v = alm.vista(cid)
         tipos = {d['tipo'] for d in caso['documentos']}
-        fecha, dias = _fecha(v.get('fecha'))
+        osep = 'osep' in clave_texto(v.get('obra_social')).split()  # la misma regla que `Almacen.documentacion`
+        estados = {}
+        for tipo, nombre in DOCUMENTOS:
+            if tipo in tipos:
+                estados[nombre] = SUBIR if tipo in doc['por_subir'] else ESTA
+            elif tipo == 'quirurgico' or (tipo == 'sisao' and osep):
+                estados[nombre] = FALTA
+            else:
+                estados[nombre] = NO_HACE_FALTA
+        estados[AUTORIZACION] = (ESTA if v.get('autorizacion') else FALTA) if osep else NO_HACE_FALTA
+        subir = [tarjeta.TIPO_CORTO.get(t, t) for t in doc['por_subir']]
+        subir_largo = [NOMBRE_DOC.get(t, t) if t == 'sisao' else NOMBRE_DOC.get(t, t).lower() for t in doc['por_subir']]
+        que_falta = ([_con_mayuscula(f) for f in doc['falta']]
+                     + ([f"Subir a EvWeb: {', '.join(subir_largo)}"] if subir else []))
+        fecha, texto_fecha, dias = _fecha(v.get('fecha'))
         out.append({
-            'Fecha': fecha, 'Días': dias, '_orden': v.get('fecha') or '',
+            'fecha': fecha, 'Fecha': texto_fecha, 'Días': dias, '_orden': v.get('fecha') or '',
             'Paciente': tarjeta.nombre_de(v) if con_nombre else tarjeta.iniciales_de(v),
-            'Obra social': v.get('obra_social') or '', 'Institución': v.get('institucion') or '',
-            'Práctica': v.get('practica') or '', 'Estado': ESTADO[caso['estado']], 'N.º EvWeb': caso.get('evweb_id') or '',
-            'Falta': ', '.join(doc['falta']),
-            'Falta subir a EvWeb': ', '.join(tarjeta.TIPO_CORTO.get(t, t) for t in doc['por_subir']),
-            **{nombre: 'Sí' if tipo in tipos else 'No' for tipo, nombre in DOCUMENTOS},
-            'Autorización': 'Sí' if v.get('autorizacion') else 'No',
+            'Qué falta': ' · '.join(que_falta), 'docs': estados, 'a_mano': False, 'evweb_id': caso.get('evweb_id') or '',
+            # para el resumen de Telegram
+            'Falta': ', '.join(doc['falta']), 'Falta subir a EvWeb': ', '.join(subir),
         })
     otras, _ = alm.sin_enviar_en_evweb()
     for i in otras:
         f = i.get('fecha') or ''
         iso = f'{f[6:10]}-{f[3:5]}-{f[:2]}' if len(f) >= 10 else ''
-        fecha, dias = _fecha(iso)
+        fecha, texto_fecha, dias = _fecha(iso)
         paciente = (i.get('paciente') or i.get('iniciales') or '') if con_nombre else tarjeta.paciente_tg(i)
         out.append({
-            'Fecha': fecha, 'Días': dias, '_orden': iso, 'Paciente': paciente, 'Obra social': i.get('obra_social') or '',
-            'Institución': '', 'Práctica': '', 'Estado': 'Cargada a mano en EvWeb, sin enviar', 'N.º EvWeb': i.get('id') or '',
+            'fecha': fecha, 'Fecha': texto_fecha, 'Días': dias, '_orden': iso, 'Paciente': paciente,
+            'Qué falta': 'No sé: la cargaste a mano en EvWeb (revisala ahí)', 'docs': {c: NO_SE for c in COLUMNAS_DOC},
+            'a_mano': True, 'evweb_id': i.get('id') or '',
             'Falta': 'no sé: la cargaste a mano (revisala en EvWeb)', 'Falta subir a EvWeb': '',
-            **{nombre: '' for _, nombre in DOCUMENTOS}, 'Autorización': '',
         })
     out.sort(key=lambda r: r['_orden'])  # lo más viejo primero: es lo que más apura
     return out
 
 
-def csv_de(filas_: list[dict]) -> bytes:
-    buf = io.StringIO()
-    w = csv.writer(buf, delimiter=';', lineterminator='\r\n')
-    w.writerow(COLUMNAS)
-    for r in filas_:
-        w.writerow(['' if r.get(c) is None else r.get(c) for c in COLUMNAS])
-    return ('﻿' + buf.getvalue()).encode('utf-8')
+# ---------------------------------------------------------------------- el Excel
+TINTA, TENUE, LINEA = '1F2933', '667085', 'D0D5DD'
+COLORES = {  # (fondo, texto, negrita)
+    FALTA: ('FDE2E1', 'B42318', True),
+    SUBIR: ('FEF0C7', '93370D', True),
+    ESTA: ('DCFAE6', '067647', True),
+    NO_HACE_FALTA: (None, '98A2B3', False),
+    NO_SE: ('F2F4F7', TENUE, False),
+}
+DIAS_ALERTA, DIAS_CUIDADO = 30, 15
+ANCHOS = [12, 7, 32, 40] + [14] * len(COLUMNAS_DOC)
+
+
+def _color_dias(dias: int | None) -> tuple[str | None, str, bool]:
+    if dias is None:
+        return None, TINTA, False
+    if dias >= DIAS_ALERTA:
+        return COLORES[FALTA]
+    if dias >= DIAS_CUIDADO:
+        return COLORES[SUBIR]
+    return None, TINTA, False
+
+
+def xlsx_de(filas_: list[dict], hoy: dt.date | None = None) -> bytes:
+    hoy = hoy or dt.date.today()
+    libro = Libro('Documentación faltante')
+    libro.titulo_documento = f'Documentación faltante al {hoy:%d/%m/%Y}'
+    columnas = ['Fecha', 'Días', 'Paciente', 'Qué falta'] + COLUMNAS_DOC
+    n = len(columnas)
+    for c, ancho in enumerate(ANCHOS, 1):
+        libro.anchos[c] = ancho
+
+    # título, fecha y referencias
+    libro.celda(1, 1, 'Documentación faltante', negrita=True, tam=18, color=TINTA)
+    libro.combinar(1, 1, n)
+    libro.alturas[1] = 30
+    cuantos = f"{len(filas_)} caso{'s' if len(filas_) != 1 else ''}"
+    libro.celda(2, 1, f'Al {hoy:%d/%m/%Y} · {cuantos} · lo más viejo primero', color=TENUE, tam=11)
+    libro.combinar(2, 1, n)
+    # las referencias, sobre las columnas de los documentos
+    libro.celda(3, 4, 'Referencias', color=TENUE, tam=9, negrita=True, alinear='right')
+    referencias = [(FALTA, 'Falta'), (SUBIR, 'Subir: llegó, falta en EvWeb'), (ESTA, '✓  Está'),
+                   (NO_HACE_FALTA, '—  No hace falta'), (NO_SE, '?  Cargada a mano')]
+    for j, (estado, texto) in enumerate(referencias):
+        fondo, color, negrita = COLORES[estado]
+        libro.celda(3, 5 + j, texto, fondo=fondo, color=color, negrita=negrita, tam=9, alinear='center', ajustar=True,
+                    borde=LINEA, cursiva=estado == NO_SE)
+    libro.alturas[3] = 28
+    libro.alturas[4] = 8
+
+    # la tabla
+    cab = 5
+    for c, titulo in enumerate(columnas, 1):
+        libro.celda(cab, c, titulo, negrita=True, color='FFFFFF', fondo='344054', borde='344054', tam=10,
+                    alinear='left' if titulo in ('Paciente', 'Qué falta') else 'center', ajustar=True,
+                    sangria=1 if titulo in ('Paciente', 'Qué falta') else 0)
+    libro.alturas[cab] = 34
+    for k, r in enumerate(filas_):
+        fila = cab + 1 + k
+        zebra = 'F9FAFB' if k % 2 else None
+        base = dict(borde=LINEA, fondo=zebra, color=TINTA, tam=10)
+        if r.get('fecha'):
+            libro.celda(fila, 1, r['fecha'], formato='dd/mm/yyyy', alinear='center', **base)
+        else:
+            libro.celda(fila, 1, r.get('Fecha') or '', alinear='center', **base)
+        fondo, color, negrita = _color_dias(r.get('Días'))
+        libro.celda(fila, 2, r.get('Días'), borde=LINEA, fondo=fondo or zebra, color=color, negrita=negrita, tam=10,
+                    alinear='center')
+        libro.celda(fila, 3, r.get('Paciente') or '', negrita=True, alinear='left', sangria=1, **base)
+        # en rojo lo que falta; en ámbar si sólo falta subir algo a EvWeb; en gris lo cargado a mano
+        color_que = TENUE if r.get('a_mano') else (COLORES[FALTA][1] if r.get('Falta') else COLORES[SUBIR][1])
+        libro.celda(fila, 4, r.get('Qué falta') or '', alinear='left', ajustar=True, sangria=1,
+                    **{**base, 'color': color_que, 'cursiva': bool(r.get('a_mano'))})
+        for j, nombre in enumerate(COLUMNAS_DOC):
+            estado = r['docs'].get(nombre, NO_HACE_FALTA)
+            fondo, color, negrita = COLORES[estado]
+            libro.celda(fila, 5 + j, ROTULO[estado], fondo=fondo or zebra, color=color, negrita=negrita, borde=LINEA,
+                        tam=10, alinear='center', cursiva=estado == NO_SE)
+        libro.alturas[fila] = 30 if len(r.get('Qué falta') or '') > 45 else 21
+    ultima = cab + max(1, len(filas_))
+    if not filas_:
+        libro.celda(cab + 1, 1, 'No hay casos con documentación faltante.', color=TENUE, cursiva=True)
+        libro.combinar(cab + 1, 1, n)
+    libro.fija = cab
+    libro.filtro = f'A{cab}:{columna(n)}{ultima}'
+    libro.titulos_impresion = (cab, cab)
+
+    # la nota de abajo
+    nota = ultima + 2
+    libro.celda(nota, 1, 'Reglas: sin protocolo quirúrgico no se envía; en OSEP también hacen falta el SISAO y el n.º '
+                'de autorización. «Subir»: el documento llegó al robot pero todavía no está en EvWeb. Los días '
+                f'cuentan desde la cirugía: amarillo desde {DIAS_CUIDADO}, rojo desde {DIAS_ALERTA}. '
+                'Sin DNI ni n.º de afiliado.', color=TENUE, tam=9, cursiva=True, ajustar=True, vertical='top')
+    libro.combinar(nota, 1, n)
+    libro.alturas[nota] = 36
+    return libro.bytes()
+
+
+MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 
 def nombre_archivo() -> str:
-    return f'documentacion-faltante-{dt.date.today().isoformat()}.csv'
+    return f'documentacion-faltante-{dt.date.today().isoformat()}.xlsx'
 
 
 def resumen(filas_: list[dict]) -> str:
@@ -91,7 +206,7 @@ def resumen(filas_: list[dict]) -> str:
         for f in (r['Falta'] or '').split(', '):
             if f and not f.startswith('no sé'):
                 cuenta[f] = cuenta.get(f, 0) + 1
-    a_mano = sum(1 for r in filas_ if r['Falta'].startswith('no sé'))
+    a_mano = sum(1 for r in filas_ if r['a_mano'])
     subir = sum(1 for r in filas_ if r['Falta subir a EvWeb'])
     partes = [f'{n} sin {que}' for que, n in sorted(cuenta.items(), key=lambda kv: -kv[1])]
     if subir:
@@ -102,4 +217,4 @@ def resumen(filas_: list[dict]) -> str:
     return (f"📎 <b>Documentación faltante: {len(filas_)} caso{'s' if len(filas_) > 1 else ''}</b>\n"
             + ' · '.join(partes)
             + (f'\nEl más viejo es de hace {viejo} días.' if viejo is not None else '')
-            + '\nTe paso el listado para abrir en Excel.')
+            + '\nTe paso el listado en Excel.')

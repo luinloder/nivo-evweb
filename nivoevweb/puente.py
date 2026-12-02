@@ -267,8 +267,8 @@ class Puente:
             if metodo == 'GET' and partes == ['faltantes']:
                 # el panel de EvWeb es local: el listado va con el nombre completo
                 filas = faltantes.filas(self.alm, con_nombre=True)
-                return 200, {'nombre': faltantes.nombre_archivo(), 'cantidad': len(filas),
-                             'csv': faltantes.csv_de(filas).decode('utf-8')}
+                return 200, {'nombre': faltantes.nombre_archivo(), 'cantidad': len(filas), 'tipo': faltantes.MIME,
+                             'xlsx': base64.b64encode(faltantes.xlsx_de(filas)).decode('ascii')}
             if metodo == 'GET' and partes == ['tablero']:
                 return 200, tablero(self.alm)
             if metodo == 'GET' and partes == ['casos']:

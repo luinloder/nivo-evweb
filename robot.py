@@ -559,14 +559,15 @@ class Robot:
         self.bot.enviar(chat, texto, botones)
 
     def reporte_faltantes(self, chat, automatico: bool = False):
-        """El listado de la documentación faltante: una línea de resumen y el CSV para Excel. El automático (los
+        """El listado de la documentación faltante: una línea de resumen y el Excel con formato. El automático (los
         lunes) no se manda si no hay nada."""
         filas = faltantes.filas(self.alm, con_nombre=tarjeta.NOMBRE_EN_TELEGRAM)
         if not filas:
             if not automatico:
                 self.bot.enviar(chat, faltantes.resumen(filas))
             return
-        self.bot.enviar_documento(chat, faltantes.nombre_archivo(), faltantes.csv_de(filas), faltantes.resumen(filas))
+        self.bot.enviar_documento(chat, faltantes.nombre_archivo(), faltantes.xlsx_de(filas), faltantes.resumen(filas),
+                                  faltantes.MIME)
 
     def reportar_faltantes_si_toca(self):
         """Una vez por semana, el día configurado («dia_reporte_faltantes», por defecto el lunes: 0) desde la hora del

@@ -2,12 +2,14 @@
 Con PDF sintéticos y un servidor real en 127.0.0.1 (puerto libre). Datos inventados."""
 import base64
 import http.client
+import io
 import json
 import socket
 import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from pathlib import Path
 
 import pymupdf as fitz
@@ -191,9 +193,12 @@ class Puente_(unittest.TestCase):
     def test_el_listado_de_faltantes_para_el_panel(self):
         s, r, _ = self.pedir('/faltantes')
         self.assertEqual((s, r['cantidad']), (200, 1))
-        self.assertTrue(r['nombre'].endswith('.csv'))
-        self.assertIn('Juana', r['csv'])  # el panel es local: va el nombre completo
-        self.assertNotIn('30111222', r['csv'])  # pero nunca el DNI
+        self.assertTrue(r['nombre'].endswith('.xlsx'))
+        self.assertEqual(r['tipo'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(r['xlsx']))) as z:
+            hoja = z.read('xl/worksheets/sheet1.xml').decode('utf-8')
+        self.assertIn('Juana', hoja)  # el panel es local: va el nombre completo
+        self.assertNotIn('30111222', hoja)  # pero nunca el DNI
 
     def test_con_preanestesico_va_la_ev(self):
         _, d, _ = self.pedir(f'/casos/{self.id}')
