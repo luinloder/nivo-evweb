@@ -290,7 +290,12 @@ class Puente:
                     self.al_listado()
                 except Exception:
                     log.exception('puente: no pude reintentar los documentos que esperaban')
-                return 200, {'ok': True, **cambios}
+                return 200, {'ok': True, **cambios, 'faltan_sanatorio': self.alm.faltan_sanatorio()}
+            if metodo == 'POST' and partes == ['evweb', 'sanatorios']:
+                n = self.alm.registrar_sanatorios((cuerpo or {}).get('sanatorios'))
+                log.info('puente: sanatorio leído de EvWeb en %s intervenciones (%s con dato)',
+                         len((cuerpo or {}).get('sanatorios') or {}), n)
+                return 200, {'ok': True, 'guardados': n}
             if metodo == 'POST' and partes == ['buscar']:
                 # La intervención abierta en «Editar»: por DNI y fecha (van en el cuerpo, no en la URL).
                 cid = self.alm.buscar((cuerpo or {}).get('documento'), (cuerpo or {}).get('fecha'),

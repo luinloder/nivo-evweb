@@ -10,6 +10,9 @@ Qué muestra (pedido de Arturo, 02/12/2026: «sin valores de procedimientos, sol
 Pero que tenga formato, colores»): la fecha, los días que pasaron, el paciente, qué falta en palabras y una columna
 por documento, coloreada. Nada de obra social, práctica ni importes; sin DNI ni afiliado. El nombre del paciente va
 si quien pide lo puede ver (en Telegram, según «nombre_en_telegram»).
+
+Desde el 09/12/2026 también la institución, agrupada (Arturo: «discriminar de que institucion es cada una»): la del
+PDF de NIVO, o la que la extensión leyó en EvWeb para las cargadas a mano (`Almacen.institucion_de`).
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from .casos import clave_texto
 from .xlsx import Libro, columna
 
 ESTADO = {'nuevo': 'Sin cargar en EvWeb', 'listo': 'Sin cargar en EvWeb', 'cargado': 'En EvWeb, sin enviar'}
+SIN_INSTITUCION = 'Sin dato'
 # los documentos, en el orden de las columnas
 DOCUMENTOS = [('preanestesico', 'Preanestésico'), ('protocolo', 'Protocolo anestésico'), ('post', 'Post'),
               ('quirurgico', 'Protocolo quirúrgico'), ('sisao', 'SISAO')]
@@ -72,6 +76,7 @@ def filas(alm, con_nombre: bool = True) -> list[dict]:
         out.append({
             'fecha': fecha, 'Fecha': texto_fecha, 'Días': dias, '_orden': v.get('fecha') or '',
             'Paciente': tarjeta.nombre_de(v) if con_nombre else tarjeta.iniciales_de(v),
+            'Institución': alm.institucion_de(cid=cid) or SIN_INSTITUCION,
             'Qué falta': ' · '.join(que_falta), 'docs': estados, 'a_mano': False, 'evweb_id': caso.get('evweb_id') or '',
             # para el resumen de Telegram
             'Falta': ', '.join(doc['falta']), 'Falta subir a EvWeb': ', '.join(subir),
@@ -84,12 +89,22 @@ def filas(alm, con_nombre: bool = True) -> list[dict]:
         paciente = (i.get('paciente') or i.get('iniciales') or '') if con_nombre else tarjeta.paciente_tg(i)
         out.append({
             'fecha': fecha, 'Fecha': texto_fecha, 'Días': dias, '_orden': iso, 'Paciente': paciente,
+            'Institución': alm.institucion_de(evweb_id=i.get('id')) or SIN_INSTITUCION,
             'Qué falta': 'No sé: la cargaste a mano en EvWeb (revisala ahí)', 'docs': {c: NO_SE for c in COLUMNAS_DOC},
             'a_mano': True, 'evweb_id': i.get('id') or '',
             'Falta': 'no sé: la cargaste a mano (revisala en EvWeb)', 'Falta subir a EvWeb': '',
         })
-    out.sort(key=lambda r: r['_orden'])  # lo más viejo primero: es lo que más apura
+    # por institución (la que no se sabe, al final) y, dentro de cada una, lo más viejo primero: es lo que más apura
+    out.sort(key=lambda r: (r['Institución'] == SIN_INSTITUCION, clave_texto(r['Institución']), r['_orden']))
     return out
+
+
+def por_institucion(filas_: list[dict]) -> list[tuple[str, int]]:
+    """[(institución, casos)], en el orden del listado."""
+    out: dict[str, int] = {}
+    for r in filas_:
+        out[r['Institución']] = out.get(r['Institución'], 0) + 1
+    return list(out.items())
 
 
 # ---------------------------------------------------------------------- el Excel
@@ -102,7 +117,9 @@ COLORES = {  # (fondo, texto, negrita)
     NO_SE: ('F2F4F7', TENUE, False),
 }
 DIAS_ALERTA, DIAS_CUIDADO = 30, 15
-ANCHOS = [12, 7, 32, 40] + [14] * len(COLUMNAS_DOC)
+ANCHOS = [26, 12, 7, 30, 38] + [14] * len(COLUMNAS_DOC)
+# cada institución con su color, para que los grupos se vean; se repite si hay más de cuatro
+BANDAS = [('E8F1FB', '1849A9'), ('EEF4E8', '3B6E22'), ('F4EEFB', '5925A8'), ('FBF1E8', '8A4B0F')]
 
 
 def _color_dias(dias: int | None) -> tuple[str | None, str, bool]:
@@ -119,7 +136,8 @@ def xlsx_de(filas_: list[dict], hoy: dt.date | None = None) -> bytes:
     hoy = hoy or dt.date.today()
     libro = Libro('Documentación faltante')
     libro.titulo_documento = f'Documentación faltante al {hoy:%d/%m/%Y}'
-    columnas = ['Fecha', 'Días', 'Paciente', 'Qué falta'] + COLUMNAS_DOC
+    columnas = ['Institución', 'Fecha', 'Días', 'Paciente', 'Qué falta'] + COLUMNAS_DOC
+    primera_doc = 6  # la columna del primer documento
     n = len(columnas)
     for c, ancho in enumerate(ANCHOS, 1):
         libro.anchos[c] = ancho
@@ -129,15 +147,18 @@ def xlsx_de(filas_: list[dict], hoy: dt.date | None = None) -> bytes:
     libro.combinar(1, 1, n)
     libro.alturas[1] = 30
     cuantos = f"{len(filas_)} caso{'s' if len(filas_) != 1 else ''}"
-    libro.celda(2, 1, f'Al {hoy:%d/%m/%Y} · {cuantos} · lo más viejo primero', color=TENUE, tam=11)
+    grupos = por_institucion(filas_)
+    detalle = ' · '.join(f'{nombre} {n}' for nombre, n in grupos)
+    libro.celda(2, 1, f'Al {hoy:%d/%m/%Y} · {cuantos}' + (f': {detalle}' if detalle else '')
+                + ' · por institución, lo más viejo primero', color=TENUE, tam=11)
     libro.combinar(2, 1, n)
     # las referencias, sobre las columnas de los documentos
-    libro.celda(3, 4, 'Referencias', color=TENUE, tam=9, negrita=True, alinear='right')
+    libro.celda(3, primera_doc - 1, 'Referencias', color=TENUE, tam=9, negrita=True, alinear='right')
     referencias = [(FALTA, 'Falta'), (SUBIR, 'Subir: llegó, falta en EvWeb'), (ESTA, '✓  Está'),
                    (NO_HACE_FALTA, '—  No hace falta'), (NO_SE, '?  Cargada a mano')]
     for j, (estado, texto) in enumerate(referencias):
         fondo, color, negrita = COLORES[estado]
-        libro.celda(3, 5 + j, texto, fondo=fondo, color=color, negrita=negrita, tam=9, alinear='center', ajustar=True,
+        libro.celda(3, primera_doc + j, texto, fondo=fondo, color=color, negrita=negrita, tam=9, alinear='center', ajustar=True,
                     borde=LINEA, cursiva=estado == NO_SE)
     libro.alturas[3] = 28
     libro.alturas[4] = 8
@@ -146,31 +167,37 @@ def xlsx_de(filas_: list[dict], hoy: dt.date | None = None) -> bytes:
     cab = 5
     for c, titulo in enumerate(columnas, 1):
         libro.celda(cab, c, titulo, negrita=True, color='FFFFFF', fondo='344054', borde='344054', tam=10,
-                    alinear='left' if titulo in ('Paciente', 'Qué falta') else 'center', ajustar=True,
-                    sangria=1 if titulo in ('Paciente', 'Qué falta') else 0)
+                    alinear='left' if titulo in ('Institución', 'Paciente', 'Qué falta') else 'center', ajustar=True,
+                    sangria=1 if titulo in ('Institución', 'Paciente', 'Qué falta') else 0)
     libro.alturas[cab] = 34
+    banda = {nombre: BANDAS[k % len(BANDAS)] for k, (nombre, _) in enumerate(g for g in grupos if g[0] != SIN_INSTITUCION)}
     for k, r in enumerate(filas_):
         fila = cab + 1 + k
         zebra = 'F9FAFB' if k % 2 else None
         base = dict(borde=LINEA, fondo=zebra, color=TINTA, tam=10)
+        fondo_inst, color_inst = banda.get(r['Institución'], ('F2F4F7', TENUE))
+        libro.celda(fila, 1, r['Institución'], fondo=fondo_inst, color=color_inst, borde=LINEA, tam=10, alinear='left',
+                    sangria=1, ajustar=True, negrita=r['Institución'] != SIN_INSTITUCION,
+                    cursiva=r['Institución'] == SIN_INSTITUCION)
         if r.get('fecha'):
-            libro.celda(fila, 1, r['fecha'], formato='dd/mm/yyyy', alinear='center', **base)
+            libro.celda(fila, 2, r['fecha'], formato='dd/mm/yyyy', alinear='center', **base)
         else:
-            libro.celda(fila, 1, r.get('Fecha') or '', alinear='center', **base)
+            libro.celda(fila, 2, r.get('Fecha') or '', alinear='center', **base)
         fondo, color, negrita = _color_dias(r.get('Días'))
-        libro.celda(fila, 2, r.get('Días'), borde=LINEA, fondo=fondo or zebra, color=color, negrita=negrita, tam=10,
+        libro.celda(fila, 3, r.get('Días'), borde=LINEA, fondo=fondo or zebra, color=color, negrita=negrita, tam=10,
                     alinear='center')
-        libro.celda(fila, 3, r.get('Paciente') or '', negrita=True, alinear='left', sangria=1, **base)
+        libro.celda(fila, 4, r.get('Paciente') or '', negrita=True, alinear='left', sangria=1, **base)
         # en rojo lo que falta; en ámbar si sólo falta subir algo a EvWeb; en gris lo cargado a mano
         color_que = TENUE if r.get('a_mano') else (COLORES[FALTA][1] if r.get('Falta') else COLORES[SUBIR][1])
-        libro.celda(fila, 4, r.get('Qué falta') or '', alinear='left', ajustar=True, sangria=1,
+        libro.celda(fila, 5, r.get('Qué falta') or '', alinear='left', ajustar=True, sangria=1,
                     **{**base, 'color': color_que, 'cursiva': bool(r.get('a_mano'))})
         for j, nombre in enumerate(COLUMNAS_DOC):
             estado = r['docs'].get(nombre, NO_HACE_FALTA)
             fondo, color, negrita = COLORES[estado]
-            libro.celda(fila, 5 + j, ROTULO[estado], fondo=fondo or zebra, color=color, negrita=negrita, borde=LINEA,
+            libro.celda(fila, primera_doc + j, ROTULO[estado], fondo=fondo or zebra, color=color, negrita=negrita, borde=LINEA,
                         tam=10, alinear='center', cursiva=estado == NO_SE)
-        libro.alturas[fila] = 30 if len(r.get('Qué falta') or '') > 45 else 21
+        largo = len(r.get('Qué falta') or '') > 42 or len(r['Institución']) > 26
+        libro.alturas[fila] = 30 if largo else 21
     ultima = cab + max(1, len(filas_))
     if not filas_:
         libro.celda(cab + 1, 1, 'No hay casos con documentación faltante.', color=TENUE, cursiva=True)
@@ -214,7 +241,9 @@ def resumen(filas_: list[dict]) -> str:
     if a_mano:
         partes.append(f'{a_mano} cargada{"s" if a_mano > 1 else ""} a mano (sin datos)')
     viejo = max((r['Días'] for r in filas_ if r['Días'] is not None), default=None)
+    instituciones = ' · '.join(f'{nombre} {n}' for nombre, n in por_institucion(filas_))
     return (f"📎 <b>Documentación faltante: {len(filas_)} caso{'s' if len(filas_) > 1 else ''}</b>\n"
             + ' · '.join(partes)
+            + f'\nPor institución: {instituciones}'
             + (f'\nEl más viejo es de hace {viejo} días.' if viejo is not None else '')
             + '\nTe paso el listado en Excel.')

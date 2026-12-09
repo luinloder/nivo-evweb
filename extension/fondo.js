@@ -45,6 +45,7 @@ const PEDIDOS = {
   borrar: (m) => robot(`/casos/${id(m.id)}/borrar`, 'POST', {}),
   buscar: (m) => robot('/buscar', 'POST', m.datos || {}),
   listado: (m) => robot('/evweb/listado', 'POST', m.datos || {}),
+  sanatorios: (m) => robot('/evweb/sanatorios', 'POST', m.datos || {}),
   tablero: () => robot('/tablero'),
   faltantes: () => robot('/faltantes'),
   debitosLista: (m) => robot('/evweb/debitos', 'POST', m.datos || {}),

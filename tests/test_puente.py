@@ -190,6 +190,15 @@ class Puente_(unittest.TestCase):
         self.assertEqual(s, 409)
         self.assertIn(self.cid, self.alm.casos)
 
+    def test_el_sanatorio_de_las_cargadas_a_mano(self):
+        s, r, _ = self.pedir('/evweb/listado', 'POST', {'intervenciones': [
+            {'id': '700001', 'fecha': '10/11/2026', 'paciente': 'Otro Paciente', 'obra_social': 'OSDE',
+             'estado': 'SIN ENVIAR'}]})
+        self.assertEqual((s, r['faltan_sanatorio']), (200, ['700001']))
+        s, r, _ = self.pedir('/evweb/sanatorios', 'POST', {'sanatorios': {'700001': {'id': '70', 'texto': '70 - CLINICA ORL'}}})
+        self.assertEqual((s, r['guardados']), (200, 1))
+        self.assertEqual(self.alm.institucion_de(evweb_id='700001'), 'CLINICA ORL')
+
     def test_el_listado_de_faltantes_para_el_panel(self):
         s, r, _ = self.pedir('/faltantes')
         self.assertEqual((s, r['cantidad']), (200, 1))

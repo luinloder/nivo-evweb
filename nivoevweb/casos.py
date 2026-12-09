@@ -458,6 +458,63 @@ class Almacen:
                  if 'sin enviar' in clave_texto(i.get('estado')) and i.get('id') not in propios]
         return otras, ev.get('cuando')
 
+    # ----------------------------------------------------------------- la institución
+    def institucion_de(self, cid: str | None = None, evweb_id: str | None = None) -> str | None:
+        """La institución de un caso o de una intervención de EvWeb: la del PDF de NIVO; si no, la que la extensión
+        leyó en EvWeb (modo «ver», `registrar_sanatorios`), con el nombre de NIVO si el robot aprendió la
+        equivalencia (EvWeb dice «70 - CLINICA ORL»; NIVO, «Clínica ORL»). None si no se sabe."""
+        if cid and cid in self.casos:
+            propia = (self.vista(cid).get('institucion') or '').strip()
+            if propia:
+                return propia
+            evweb_id = evweb_id or self.casos[cid].get('evweb_id')
+        leido = (self.e.get('sanatorios_evweb') or {}).get(str(evweb_id or ''))
+        if not leido or not (leido.get('id') or leido.get('texto')):
+            return None
+        nombres = {}  # el nombre de NIVO de cada institución, por su clave
+        for c in self.casos:
+            n = (self.vista(c).get('institucion') or '').strip()
+            if n:
+                nombres.setdefault(clave_texto(n), n)
+        for clave, eq in ((self.e.get('equivalencias') or {}).get('sanatorio') or {}).items():
+            if leido.get('id') and str(eq.get('id')) == leido['id']:
+                return nombres.get(clave) or re.sub(r'^\s*\d+\s*-\s*', '', eq.get('texto') or '') or None
+        return re.sub(r'^\s*\d+\s*-\s*', '', leido.get('texto') or '').strip() or None
+
+    def faltan_sanatorio(self) -> list[str]:
+        """Las intervenciones «SIN ENVIAR» de EvWeb de las que no se sabe la institución (las cargadas a mano, y casos
+        del robot sin institución en el PDF): la extensión la lee en el modo «ver» de cada una. Una lectura que no
+        encontró el sanatorio se vuelve a intentar al día siguiente."""
+        leidos = self.e.get('sanatorios_evweb') or {}
+        ayer = (dt.datetime.now() - dt.timedelta(days=1)).isoformat(timespec='seconds')
+        de_casos = {c.get('evweb_id'): cid for cid, c in self.casos.items() if c.get('evweb_id')}
+        out = []
+        for i in self.intervenciones_evweb(True):
+            k = str(i.get('id') or '')
+            if not k.isdigit() or (de_casos.get(k) and (self.vista(de_casos[k]).get('institucion') or '').strip()):
+                continue
+            leido = leidos.get(k)
+            if leido and (leido.get('id') or leido.get('texto') or (leido.get('cuando') or '') > ayer):
+                continue
+            out.append(k)
+        return out
+
+    def registrar_sanatorios(self, leidos: dict) -> int:
+        """{n.º EvWeb: {'id': '70', 'texto': '70 - CLINICA ORL'} o None si la página no lo mostró}."""
+        guardados = self.e.setdefault('sanatorios_evweb', {})
+        n = 0
+        for k, v in (leidos or {}).items():
+            if not str(k).isdigit():
+                continue
+            if isinstance(v, dict) and (v.get('id') or v.get('texto')):
+                guardados[str(k)] = {'id': str(v.get('id') or '')[:20], 'texto': str(v.get('texto') or '')[:120],
+                                     'cuando': ahora()}
+                n += 1
+            else:
+                guardados[str(k)] = {'cuando': ahora()}
+        self.guardar()
+        return n
+
     def intervenciones_evweb(self, solo_sin_enviar: bool = True) -> list[dict]:
         ev = self.e.get('evweb') or {}
         return [i for i in ev.get('intervenciones', [])

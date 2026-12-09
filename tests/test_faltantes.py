@@ -61,19 +61,20 @@ class Listado(unittest.TestCase):
         self.assertEqual((f['docs']['Preanestésico'], f['docs']['Protocolo anestésico']), (F.SUBIR, F.SUBIR))
         self.assertTrue(f['Qué falta'].endswith('Subir a EvWeb: preanestésico, protocolo anestésico'))
 
-    def test_el_excel_trae_solo_fecha_paciente_y_documentos(self):
+    def test_el_excel_trae_institucion_fecha_paciente_y_documentos(self):
         texto = hoja(F.xlsx_de(F.filas(self.alm)))
-        for columna in ['Fecha', 'Días', 'Paciente', 'Qué falta'] + F.COLUMNAS_DOC:
+        for columna in ['Institución', 'Fecha', 'Días', 'Paciente', 'Qué falta'] + F.COLUMNAS_DOC:
             self.assertIn(f'>{columna}<', texto)
         v = self.alm.vista(self.cid)
-        fuera = ['Obra social', 'Práctica', 'Institución', '$'] + [v[c] for c in ('obra_social', 'practica', 'institucion')
-                                                                    if v.get(c)]
-        self.assertGreater(len(fuera), 4)  # el caso de prueba trae obra social, práctica o institución
+        fuera = ['Obra social', 'Práctica', '$'] + [v[c] for c in ('obra_social', 'practica') if v.get(c)]
+        self.assertGreater(len(fuera), 3)  # el caso de prueba trae obra social o práctica
         datos = re.search(r'<row r="5".*?</row><row r="6".*?</row>', texto).group(0)  # los títulos y la fila del caso
         for x in fuera:
             self.assertNotIn(x, datos)
+        self.assertIn('>Clínica Prueba<', datos)
+        self.assertIn('Clínica Prueba 1', texto)  # el subtítulo cuenta por institución
         self.assertIn('state="frozen"', texto)
-        self.assertIn('<autoFilter ref="A5:J6"/>', texto)
+        self.assertIn('<autoFilter ref="A5:K6"/>', texto)
         self.assertTrue(F.nombre_archivo().endswith('.xlsx'))
 
     def test_sin_dni_ni_afiliado_y_con_iniciales_si_se_pide(self):
@@ -101,10 +102,39 @@ class Listado(unittest.TestCase):
         self.assertIn('cargada a mano', F.resumen(filas))
         hoja(F.xlsx_de(filas))
 
-    def test_lo_mas_viejo_primero(self):
-        self.alm.registrar_listado([{'id': '700001', 'fecha': '01/01/2020', 'paciente': 'Muy Viejo',
-                                     'obra_social': 'OSDE', 'estado': 'SIN ENVIAR'}])
-        self.assertEqual(F.filas(self.alm)[0]['evweb_id'], '700001')
+    def test_por_institucion_y_lo_mas_viejo_primero(self):
+        self.alm.registrar_listado([
+            {'id': '700001', 'fecha': '01/01/2020', 'paciente': 'Muy Viejo', 'obra_social': 'OSDE', 'estado': 'SIN ENVIAR'},
+            {'id': '700002', 'fecha': '01/01/2021', 'paciente': 'Otro Viejo', 'obra_social': 'OSDE', 'estado': 'SIN ENVIAR'}])
+        orden = lambda: [(f['evweb_id'], f['Institución']) for f in F.filas(self.alm)]  # noqa: E731
+        # las cargadas a mano no traen institución: van al final, en «Sin dato», lo más viejo primero
+        self.assertEqual(orden(), [('', 'Clínica Prueba'), ('700001', 'Sin dato'), ('700002', 'Sin dato')])
+        # la extensión la leyó en EvWeb, sin equivalencia aprendida: el nombre de EvWeb sin el código
+        self.alm.registrar_sanatorios({'700002': {'id': '70', 'texto': '70 - CLINICA ORL'}})
+        self.assertEqual(orden(), [('700002', 'CLINICA ORL'), ('', 'Clínica Prueba'), ('700001', 'Sin dato')])
+        # con la equivalencia aprendida al cargar, el nombre de NIVO: queda en el mismo grupo, por fecha
+        self.alm.e.setdefault('equivalencias', {})['sanatorio'] = {'clinica prueba': {'id': '70', 'texto': '70 - CLINICA ORL'}}
+        self.assertEqual(orden(), [('700002', 'Clínica Prueba'), ('', 'Clínica Prueba'), ('700001', 'Sin dato')])
+        self.assertIn('Por institución: Clínica Prueba 2 · Sin dato 1', F.resumen(F.filas(self.alm)))
+
+    def test_que_sanatorios_faltan_leer_en_evweb(self):
+        self.alm.registrar_listado([{'id': '700001', 'fecha': '10/11/2026', 'paciente': 'Otro Paciente',
+                                     'obra_social': 'OSDE', 'estado': 'SIN ENVIAR'},
+                                    {'id': '700003', 'fecha': '10/11/2026', 'paciente': 'Ya Enviada',
+                                     'obra_social': 'OSDE', 'estado': 'ENVIADA'}])
+        self.assertEqual(self.alm.faltan_sanatorio(), ['700001'])  # sólo las sin enviar de las que no se sabe
+        self.alm.registrar_sanatorios({'700001': None})  # la página no lo mostró: se vuelve a probar mañana
+        self.assertEqual(self.alm.faltan_sanatorio(), [])
+        self.alm.e['sanatorios_evweb']['700001']['cuando'] = '2026-01-01T00:00:00'
+        self.assertEqual(self.alm.faltan_sanatorio(), ['700001'])
+        self.assertEqual(self.alm.registrar_sanatorios({'700001': {'id': '70', 'texto': '70 - CLINICA ORL'}, 'x': {}}), 1)
+        self.assertEqual(self.alm.faltan_sanatorio(), [])
+        self.assertEqual(self.alm.institucion_de(evweb_id='700001'), 'CLINICA ORL')
+        # un caso del robot con institución en el PDF no se pregunta
+        self.alm.casos[self.cid]['evweb_id'] = '700004'
+        self.alm.registrar_listado([{'id': '700004', 'fecha': '10/11/2026', 'paciente': 'X', 'obra_social': 'OSEP',
+                                     'estado': 'SIN ENVIAR'}])
+        self.assertEqual(self.alm.faltan_sanatorio(), [])
 
 
 class Xlsx(unittest.TestCase):

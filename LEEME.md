@@ -16,7 +16,9 @@ Diseño y contexto: `Barad-dur/40 - Educación Médica/AMA Mendoza/Facturación 
 > **Documentación faltante (0.5.4):** `nivoevweb/faltantes.py` arma el listado de los casos no enviados a los que les
 > falta algo (reglas de `Almacen.documentacion`), más las cargadas a mano sin enviar. Desde la 0.5.8 es un Excel con
 > formato (`nivoevweb/xlsx.py`, sin librerías): fecha, días, paciente, qué falta y una columna coloreada por
-> documento; sin obra social, práctica ni importes, y sin DNI ni afiliado. Llega por Telegram los lunes desde
+> documento; sin obra social, práctica ni importes, y sin DNI ni afiliado. Desde la 0.5.9 va agrupado por
+> institución: la del PDF de NIVO o, para las cargadas a mano, la que `lista.js` lee en el modo «ver» de EvWeb
+> (`faltan_sanatorio`, `POST /evweb/sanatorios`), con el nombre de NIVO si hay equivalencia aprendida. Llega por Telegram los lunes desde
 > `hora_recordatorio` (el día lo cambia
 > `dia_reporte_faltantes`, 0 = lunes) y con `/faltantes`. Sale también del botón del panel NIVO (`GET /faltantes`).
 
