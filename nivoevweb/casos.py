@@ -461,8 +461,8 @@ class Almacen:
     # ----------------------------------------------------------------- la institución
     def institucion_de(self, cid: str | None = None, evweb_id: str | None = None) -> str | None:
         """La institución de un caso o de una intervención de EvWeb: la del PDF de NIVO; si no, la que la extensión
-        leyó en EvWeb (modo «ver», `registrar_sanatorios`), con el nombre de NIVO si el robot aprendió la
-        equivalencia (EvWeb dice «70 - CLINICA ORL»; NIVO, «Clínica ORL»). None si no se sabe."""
+        leyó cuando Arturo abrió la intervención en EvWeb (`registrar_sanatorios`), con el nombre de NIVO si el robot
+        aprendió la equivalencia (EvWeb dice «70 - CLINICA ORL»; NIVO, «Clínica ORL»). None si no se sabe."""
         if cid and cid in self.casos:
             propia = (self.vista(cid).get('institucion') or '').strip()
             if propia:
@@ -481,26 +481,10 @@ class Almacen:
                 return nombres.get(clave) or re.sub(r'^\s*\d+\s*-\s*', '', eq.get('texto') or '') or None
         return re.sub(r'^\s*\d+\s*-\s*', '', leido.get('texto') or '').strip() or None
 
-    def faltan_sanatorio(self) -> list[str]:
-        """Las intervenciones «SIN ENVIAR» de EvWeb de las que no se sabe la institución (las cargadas a mano, y casos
-        del robot sin institución en el PDF): la extensión la lee en el modo «ver» de cada una. Una lectura que no
-        encontró el sanatorio se vuelve a intentar al día siguiente."""
-        leidos = self.e.get('sanatorios_evweb') or {}
-        ayer = (dt.datetime.now() - dt.timedelta(days=1)).isoformat(timespec='seconds')
-        de_casos = {c.get('evweb_id'): cid for cid, c in self.casos.items() if c.get('evweb_id')}
-        out = []
-        for i in self.intervenciones_evweb(True):
-            k = str(i.get('id') or '')
-            if not k.isdigit() or (de_casos.get(k) and (self.vista(de_casos[k]).get('institucion') or '').strip()):
-                continue
-            leido = leidos.get(k)
-            if leido and (leido.get('id') or leido.get('texto') or (leido.get('cuando') or '') > ayer):
-                continue
-            out.append(k)
-        return out
-
     def registrar_sanatorios(self, leidos: dict) -> int:
-        """{n.º EvWeb: {'id': '70', 'texto': '70 - CLINICA ORL'} o None si la página no lo mostró}."""
+        """{n.º EvWeb: {'id': '70', 'texto': '70 - CLINICA ORL'}}: el sanatorio de una intervención que Arturo abrió en
+        EvWeb (ver o editar), leído de la página abierta por `relleno.js`. No se le pide a EvWeb: el 09/12/2026 pedir
+        el modo «ver» por fetch dejó trabada su sesión unos 5 minutos."""
         guardados = self.e.setdefault('sanatorios_evweb', {})
         n = 0
         for k, v in (leidos or {}).items():

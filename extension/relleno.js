@@ -7,6 +7,23 @@
 (() => {
   if (window.__nivoEvwebRelleno) return;
   if (!document.getElementById('body_cboObraSocial')) return; // no es el formulario de carga
+
+  // El sanatorio de una intervención que Arturo abre (ver o editar) se le pasa al robot: es la institución de las
+  // cargadas a mano, que la lista de EvWeb no trae, para el listado de documentación faltante. Se lee de la página
+  // que ya está abierta, sin pedirle nada a EvWeb: el 09/12/2026 pedir el modo «ver» por fetch dejó trabada la
+  // sesión de Arturo unos 5 minutos (EvWeb atiende de a un pedido por sesión).
+  (() => {
+    const p = new URLSearchParams(location.search);
+    const id = [...p.entries()].find(([k]) => /^(id|idintervencion)$/i.test(k));
+    const s = document.getElementById('body_cboSanatorios');
+    const o = s && s.selectedOptions && s.selectedOptions[0];
+    if (!id || !/^\d+$/.test(id[1]) || !o || !o.value) return;
+    try {
+      chrome.runtime.sendMessage({ tipo: 'sanatorios', datos: { sanatorios: { [id[1]]: { id: o.value, texto: o.textContent.trim() } } } },
+        () => void chrome.runtime.lastError);
+    } catch (e) { /* extensión recargada */ }
+  })();
+
   // «agregar»: rellenar una intervención nueva. «editar»: subir a una ya cargada los documentos
   // que llegaron después (protocolo quirúrgico, SISAO).
   const MODO = /accion=agregar/i.test(location.search) ? 'agregar' : /accion=editar/i.test(location.search) ? 'editar' : null;

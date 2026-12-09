@@ -83,37 +83,12 @@
     return out;
   }
 
-  // El sanatorio de las intervenciones «SIN ENVIAR» de las que el robot no lo sabe (las cargadas a mano: la lista no
-  // lo trae). Se lee en el modo «ver» de cada una, sólo leyendo, como mucho 10 por vuelta. Si EvWeb manda al login
-  // (sesión cerrada), no se anota nada y se vuelve a probar en la próxima vuelta.
-  const MAX_SANATORIOS = 10;
-  async function leerSanatorios(ids) {
-    const usuario = (await chrome.storage.local.get('nivoevweb.idUsuario'))['nivoevweb.idUsuario'];
-    if (!usuario || !ids.length) return;
-    const leidos = {};
-    for (const id of ids.slice(0, MAX_SANATORIOS)) {
-      const ruta = `/Pages/Asociaciones/frmCargaDeIntervencion.aspx?accion=ver&id=${encodeURIComponent(id)}`
-        + `&idUsuario=${encodeURIComponent(usuario)}`;
-      const r = await fetch(ruta, { credentials: 'same-origin' });
-      if (!r.ok || (r.redirected && new URL(r.url).pathname !== new URL(ruta, location.origin).pathname)) break;
-      const d = new DOMParser().parseFromString(await r.text(), 'text/html');
-      const s = d.getElementById('body_cboSanatorios');
-      const o = s && [...s.options].find((x) => x.value && x.hasAttribute('selected'));
-      leidos[id] = o ? { id: o.value, texto: o.textContent.trim() } : null;
-    }
-    if (Object.keys(leidos).length) {
-      await new Promise((r) => chrome.runtime.sendMessage({ tipo: 'sanatorios', datos: { sanatorios: leidos } }, () => r()));
-    }
-  }
-
   (async () => {
     try {
       await verTodas();
       const intervenciones = leer();
       if (intervenciones) {
-        const r = await new Promise((ok) => chrome.runtime.sendMessage({ tipo: 'listado', datos: { intervenciones } }, (x) => ok(x)));
-        const faltan = (r && r.ok && r.datos && r.datos.faltan_sanatorio) || [];
-        try { await leerSanatorios(faltan); } catch (e) { /* la próxima vez */ }
+        await new Promise((r) => chrome.runtime.sendMessage({ tipo: 'listado', datos: { intervenciones } }, () => r()));
       }
     } catch (e) {
       /* la próxima vez */

@@ -290,7 +290,7 @@ class Puente:
                     self.al_listado()
                 except Exception:
                     log.exception('puente: no pude reintentar los documentos que esperaban')
-                return 200, {'ok': True, **cambios, 'faltan_sanatorio': self.alm.faltan_sanatorio()}
+                return 200, {'ok': True, **cambios}
             if metodo == 'POST' and partes == ['evweb', 'sanatorios']:
                 n = self.alm.registrar_sanatorios((cuerpo or {}).get('sanatorios'))
                 log.info('puente: sanatorio leído de EvWeb en %s intervenciones (%s con dato)',

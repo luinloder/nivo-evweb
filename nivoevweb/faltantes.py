@@ -12,7 +12,8 @@ por documento, coloreada. Nada de obra social, práctica ni importes; sin DNI ni
 si quien pide lo puede ver (en Telegram, según «nombre_en_telegram»).
 
 Desde el 09/12/2026 también la institución, agrupada (Arturo: «discriminar de que institucion es cada una»): la del
-PDF de NIVO, o la que la extensión leyó en EvWeb para las cargadas a mano (`Almacen.institucion_de`).
+PDF de NIVO o, para las cargadas a mano, la que la extensión lee cuando Arturo abre la intervención en EvWeb
+(`Almacen.institucion_de`). Pedírsela a EvWeb trabó su sesión el 09/12: no se hace.
 """
 from __future__ import annotations
 
@@ -209,7 +210,8 @@ def xlsx_de(filas_: list[dict], hoy: dt.date | None = None) -> bytes:
     # la nota de abajo
     nota = ultima + 2
     libro.celda(nota, 1, 'Reglas: sin protocolo quirúrgico no se envía; en OSEP también hacen falta el SISAO y el n.º '
-                'de autorización. «Subir»: el documento llegó al robot pero todavía no está en EvWeb. Los días '
+                'de autorización. «Subir»: el documento llegó al robot pero todavía no está en EvWeb. Institución '
+                '«Sin dato»: cargada a mano en EvWeb; aparece la próxima vez que la abras ahí. Los días '
                 f'cuentan desde la cirugía: amarillo desde {DIAS_CUIDADO}, rojo desde {DIAS_ALERTA}. '
                 'Sin DNI ni n.º de afiliado.', color=TENUE, tam=9, cursiva=True, ajustar=True, vertical='top')
     libro.combinar(nota, 1, n)

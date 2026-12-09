@@ -117,24 +117,15 @@ class Listado(unittest.TestCase):
         self.assertEqual(orden(), [('700002', 'Clínica Prueba'), ('', 'Clínica Prueba'), ('700001', 'Sin dato')])
         self.assertIn('Por institución: Clínica Prueba 2 · Sin dato 1', F.resumen(F.filas(self.alm)))
 
-    def test_que_sanatorios_faltan_leer_en_evweb(self):
-        self.alm.registrar_listado([{'id': '700001', 'fecha': '10/11/2026', 'paciente': 'Otro Paciente',
-                                     'obra_social': 'OSDE', 'estado': 'SIN ENVIAR'},
-                                    {'id': '700003', 'fecha': '10/11/2026', 'paciente': 'Ya Enviada',
-                                     'obra_social': 'OSDE', 'estado': 'ENVIADA'}])
-        self.assertEqual(self.alm.faltan_sanatorio(), ['700001'])  # sólo las sin enviar de las que no se sabe
-        self.alm.registrar_sanatorios({'700001': None})  # la página no lo mostró: se vuelve a probar mañana
-        self.assertEqual(self.alm.faltan_sanatorio(), [])
-        self.alm.e['sanatorios_evweb']['700001']['cuando'] = '2026-01-01T00:00:00'
-        self.assertEqual(self.alm.faltan_sanatorio(), ['700001'])
-        self.assertEqual(self.alm.registrar_sanatorios({'700001': {'id': '70', 'texto': '70 - CLINICA ORL'}, 'x': {}}), 1)
-        self.assertEqual(self.alm.faltan_sanatorio(), [])
+    def test_el_sanatorio_que_se_lee_al_abrir_la_intervencion(self):
+        self.assertIsNone(self.alm.institucion_de(evweb_id='700001'))
+        self.assertEqual(self.alm.registrar_sanatorios({'700001': {'id': '70', 'texto': '70 - CLINICA ORL'}, 'x': {},
+                                                        '700002': None}), 1)
         self.assertEqual(self.alm.institucion_de(evweb_id='700001'), 'CLINICA ORL')
-        # un caso del robot con institución en el PDF no se pregunta
-        self.alm.casos[self.cid]['evweb_id'] = '700004'
-        self.alm.registrar_listado([{'id': '700004', 'fecha': '10/11/2026', 'paciente': 'X', 'obra_social': 'OSEP',
-                                     'estado': 'SIN ENVIAR'}])
-        self.assertEqual(self.alm.faltan_sanatorio(), [])
+        self.assertIsNone(self.alm.institucion_de(evweb_id='700002'))
+        # la del PDF de NIVO manda sobre la de EvWeb
+        self.alm.casos[self.cid]['evweb_id'] = '700001'
+        self.assertEqual(self.alm.institucion_de(cid=self.cid), 'Clínica Prueba')
 
 
 class Xlsx(unittest.TestCase):
